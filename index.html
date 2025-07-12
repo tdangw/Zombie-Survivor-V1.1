@@ -750,8 +750,8 @@ button.active {
   </span>
 </div>
 <div class="tooltip-container">
-  <button id="testspBtn">🧪 TestSP</button>
-  <span class="tooltip-text">🧪 Kỹ năng TestSP:
+  <button id="PetBtn">🐰 Pet</button>
+  <span class="tooltip-text">🐰 Kỹ năng Pet:
     - Kỹ năng thử nghiệm
     - (Chưa hoạt động)
     - Tiêu hao: 5 💠
@@ -860,8 +860,8 @@ let skillStats = {};             // 📊 Thống kê kỹ năng
 // 🧍 Trạng thái người chơi
 const player = {
   x: 480, y: 360, size: 20, speed: 1,
-  hearts: 10, energy: 1, mana: 1,
-  level: 1, score: 0,
+  hearts: 10, energy: 1111, mana: 1111,
+  level: 11, score: 0,
   hitTimer: 0,
   name: "Player"
 };
@@ -892,6 +892,10 @@ const skillUpgrades = {
   iceCount: 2,             // bắt đầu 2 quả cầu, tối đa 10
   iceDamage: 1             // sát thương mỗi quả
 };
+let petActive = false;
+let petEndTime = 0;
+let petRabbit = null;
+let petLastHealTime = 0;
 
 // ⚙️ Trạng thái điều khiển & kỹ năng
 let lastManualShootTime = 0;
@@ -1454,10 +1458,21 @@ function activateDownwardSwords() {
     player.energy -= 6;
     document.getElementById("swordBtn").classList.add("active");}}
 
-function activateTestSP() {
-  // TODO: hiệu ứng kỹ năng sẽ viết sau
-}
+function activatePet() {
+  if (petActive) return;
 
+  petActive = true;
+  petEndTime = Date.now() + 60000; // hoạt động 60s
+  petLastHealTime = Date.now();
+  petRabbit = {
+    x: player.x + 40,
+    y: player.y,
+    radius: 14,
+    speed: 0.6
+  };
+
+  showWarning("🐰 Pet thỏ đã ra trận!");
+}
 // 🖱 Gán sự kiện nút
 // 🔪 Kỹ năng Đao
 document.getElementById("bladeBtn").onclick = () => {
@@ -1532,10 +1547,10 @@ document.getElementById("autoBtn").onclick = () => {
   }
 };
 // 🧪 Kỹ năng thử nghiệm SP
-document.getElementById("testspBtn").onclick = () => {
-  if (player.energy < 5) return showWarning("🧪 Không đủ 5 ⚡");
+document.getElementById("PetBtn").onclick = () => {
+  if (player.energy < 5) return showWarning("🐰 Không đủ 5 ⚡");
   player.energy -= 5;
-  activateTestSP();
+  activatePet();
 };
 
 //🧟 6. Sinh zombie và boss
@@ -1623,7 +1638,7 @@ function spawnZombie() {
   z.type = "normal";
   z.radius = 15;
   z.isBoss = false;
-  z.showStatusIcon = Math.random() < 0.05; // 5% zombie thường hiển thị icon trạng thái
+  z.showStatusIcon = Math.random() < 0.3; // 30% zombie thường hiển thị icon trạng thái
 
 // 🎯 Random mini boss (xuất hiện 2%) - Tỷ lệ xuất hiện mini boss
 if (Math.random() < 0.02) {
@@ -1809,6 +1824,76 @@ function checkSwordHitsNearbyZombie(s) {
   const target = zombies.find(z => z.active && distance(s, z) < 20);
   if (target) {
   dealDamageToZombie(target, skillUpgrades.bladeDamage + playerUpgrades.damageBoost);
+  }
+}
+/* ───────────────────────────────────────
+   🐰 CẬP NHẬT PET – GỌI MỖI FRAME
+   ─────────────────────────────────────── */
+function updatePet() {
+  if (!petActive || !petRabbit) return;
+
+  const DIST_ITEM   = 480;   // bán kính tìm đồ
+  const DIST_FOLLOW = 600;   // xa hơn → bỏ loot, chạy về
+  const TOLERANCE   = 40;    // bám sát chủ
+  const PICK_DIST   = 16;    // tiếp xúc để nhặt
+
+  petRabbit.speed = (player.speed ?? 1) + 0.4;
+
+  const distToPlayer = distance(petRabbit, player);
+
+  /* 1. Nếu quá xa chủ → quay về */
+  if (distToPlayer > DIST_FOLLOW) {
+    const ang = Math.atan2(player.y - petRabbit.y, player.x - petRabbit.x);
+    petRabbit.x += Math.cos(ang) * petRabbit.speed * 1.6;
+    petRabbit.y += Math.sin(ang) * petRabbit.speed * 1.6;
+    petRabbit.target = null;
+  } else {
+    /* 2. Chọn loot nếu chưa có */
+    if (!petRabbit.target || !petRabbit.target.active) {
+      petRabbit.target = items
+        .filter(it => it.active && distance(petRabbit, it) < DIST_ITEM)
+        .sort((a, b) => distance(petRabbit, a) - distance(petRabbit, b))[0] || null;
+    }
+
+    /* 3. Di chuyển & xử lý */
+    if (petRabbit.target) {
+      const ang = Math.atan2(
+        petRabbit.target.y - petRabbit.y,
+        petRabbit.target.x - petRabbit.x
+      );
+      petRabbit.x += Math.cos(ang) * petRabbit.speed;
+      petRabbit.y += Math.sin(ang) * petRabbit.speed;
+
+      if (distance(petRabbit, petRabbit.target) < PICK_DIST) {
+        switch (petRabbit.target.type) {
+          case 'energy': player.energy++; showWarning('⚡ Pet nhặt Energy'); break;
+          case 'mana':   player.mana++;   showWarning('💠 Pet nhặt Mana');   break;
+          case 'hp':     player.hearts++; showWarning('❤️ Pet nhặt HP');     break;
+          case 'box':    openItemBox();                                     break;
+        }
+        petRabbit.target.active = false;
+        petRabbit.target = null;
+      }
+
+    } else if (distToPlayer > TOLERANCE) {
+      const ang = Math.atan2(player.y - petRabbit.y, player.x - petRabbit.x);
+      petRabbit.x += Math.cos(ang) * petRabbit.speed * 1.2;
+      petRabbit.y += Math.sin(ang) * petRabbit.speed * 1.2;
+    }
+  }
+
+  /* 4. Tự hồi máu mỗi 10 s */
+  if (Date.now() - petLastHealTime >= 10000) {
+    petLastHealTime = Date.now();
+    player.hearts++;
+    showWarning('❤️ Pet hồi máu!');
+  }
+
+  /* 5. Hết thời gian tồn tại */
+  if (Date.now() >= petEndTime) {
+    petActive = false;
+    petRabbit = null;
+    showWarning('🐰 Pet đã rời đi.');
   }
 }
 
@@ -2578,6 +2663,7 @@ if (clones.length === 2) {
     });
   }
 }
+updatePet();   // 🐰 xử lý pet mỗi frame
 
 zombies = zombies.filter(z => z.active);
 
@@ -2670,6 +2756,13 @@ for (let z of zombies) {
   miniCtx.beginPath();
   miniCtx.arc(player.x * scaleX, player.y * scaleY, 2.5, 0, Math.PI * 2);
   miniCtx.fill();
+  /* — chấm pet Thỏ màu hồng — */
+if (petRabbit && petActive) {
+  miniCtx.fillStyle = "#ff4dc4";          // hồng đậm
+  miniCtx.beginPath();
+  miniCtx.arc(petRabbit.x * scaleX, petRabbit.y * scaleY, 2, 0, Math.PI * 2);
+  miniCtx.fill();
+}
 }
 // 🎨 Vẽ đường chéo sọc (diagonal stripes) trên canvas
 function drawDiagonalStripes(ctx, x, y, width, height, stripeColor = "#666", spacing = 10) {
@@ -2875,7 +2968,7 @@ const iconChar = z.isBoss ? "💀" : "🧟";
 ctx.fillText(iconChar, z.x, z.y);
 
 // 😴 Trạng thái (chỉ zombie thường & có icon)
-// 🎯 Hiển thị icon hành vi: 😡 khi chasing, 😖/💤 khi wandering (30%)
+// 🎯 Hiển thị icon hành vi: 😡 khi chasing, 😖/💤Zzz khi wandering (30%)
 let behaviorIcon = null;
 // Boss sẽ không có icon trạng thái
 if (!z.isBoss && z.state === "chasing" && z.showStatusIcon) {
@@ -3231,6 +3324,49 @@ function drawBlackHole() {
   ctx.shadowBlur = 20;
   ctx.fill();
   ctx.restore();
+}
+if (petRabbit && petActive) {
+  const { x, y, radius } = petRabbit;
+
+  /* — thân — */
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle   = "#fff0fa";   // thân trắng-hồng
+  ctx.fill();
+  ctx.strokeStyle = "#ff7ad9";   // viền hồng nhạt
+  ctx.lineWidth   = 2;
+  ctx.stroke();
+
+  /* — tai — */
+  ctx.beginPath();
+  ctx.ellipse(x - 6, y - 18, 3, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 6, y - 18, 3, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  /* — mắt — */
+  ctx.beginPath();
+  ctx.arc(x - 4, y - 3, 1.5, 0, Math.PI * 2);
+  ctx.arc(x + 4, y - 3, 1.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#000";
+  ctx.fill();
+
+  /* — miệng — */
+  ctx.beginPath();
+  ctx.arc(x, y + 4, 2, 0, Math.PI);
+  ctx.strokeStyle = "#000";
+  ctx.stroke();
+
+  /* — tên “Thỏ” — */
+  ctx.font         = "0.8rem sans-serif";
+  ctx.fillStyle    = "#ff7ad9";   // cùng màu viền
+  ctx.shadowColor  = "#ff7ad9";
+  ctx.shadowBlur   = 8;
+  ctx.textAlign    = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText("Thỏ", x, y - radius - 10);
+  ctx.shadowBlur   = 0;
+  ctx.shadowColor  = "transparent";
 }
 drawBlackHole();
 drawLightningBolts(); // 🌩️ Vẽ tia sét
