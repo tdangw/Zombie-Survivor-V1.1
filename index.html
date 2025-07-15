@@ -1,24 +1,4 @@
-<!--
-  🎮 Zombie Survivor
-  ✨ Version: 1.0.0
-  🖋️ Tác giả: Dang
-
-  📖 Mô tả trò chơi:
-    Zombie Survivor là một tựa game 2D sinh tồn, nơi người chơi phải chiến đấu chống lại những đợt tấn công ngày càng mạnh mẽ của zombie.
-    Game cung cấp hệ thống kỹ năng đa dạng, các vật phẩm hỗ trợ (Energy, Mana, HP, Hộp vật phẩm đặc biệt) rơi ngẫu nhiên từ zombie,
-    cho phép người chơi nâng cấp sức mạnh và tồn tại lâu nhất có thể.
-
-  📂 Cấu trúc file:
-  |-- 🎮 Khởi tạo game & cấu hình Canvas
-  |-- 🌀 Object Pooling (zombie, đạn, vật phẩm...)
-  |-- 💥 Các hàm tiện ích (distance, quản lý object pooling)
-  |-- 🎁 Quản lý vật phẩm rơi (dropItem, openItemBox)
-  |-- 🔫 Xử lý kỹ năng, trạng thái và logic bắn
-  |-- 🧟 Quản lý spawn Zombie & Boss
-  |-- 🔄 Hàm update() - Cập nhật trạng thái game, logic nhặt vật phẩm
-  |-- 🎨 Hàm draw() - Hiển thị player, zombie, vật phẩm, hiệu ứng...
-  |-- 📌 Quản lý UI, Overlay, giao diện, và các nút bấm điều khiển.
--->
+<!--🎮 Zombie Survivor  ✨ Version: 1.1  🖋️ Tác giả: Dang -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -372,30 +352,60 @@ button.active {
 }
 
 /* ⚠️ Popup cảnh báo (dùng cho showWarning) */
-.warningPopup {
+.warningPopup{
+  position:fixed;
+  top:20%;                /* ① đặt tâm dọc  */
+  left:50%;               /* ② đặt tâm ngang */
+  transform:translate(-50%,-50%); /* ③ kéo ngược lại 50 % kích thước chính nó */
+  background:rgba(0,32,64,.9);
+  color:var(--color-text);
+  padding:var(--space-sm) var(--space-lg);
+  border-radius:.75rem;
+  font:var(--font-md) 'Segoe UI',sans-serif;
+  font-weight:500;
+  z-index:9999;
+  box-shadow:0 0 10px #00bcd4aa;
+  pointer-events:none;
+  animation:popupFade 1.5s ease-out forwards;
+  max-width:70vw;         /* nếu text quá dài sẽ tự xuống hàng */
+  text-align:center;
+}
+
+/*  Vì transform nay đã chứa translate(-50%,-50%),
+    animation chỉ lắc trục Y thêm một chút  */
+@keyframes popupFade{
+  0%   {opacity:0; transform:translate(-50%,-30%);}
+  10%  {opacity:1; transform:translate(-50%,-50%);}
+  90%  {opacity:1; transform:translate(-50%,-50%);}
+  100% {opacity:0; transform:translate(-50%,-70%);}
+}
+#notificationContainer{
   position: fixed;
   top: 20%;
-  left: 42.5%;
-  transform: translateX(-50%);
-  background: rgba(0, 32, 64, 0.9);
-  color: var(--color-text);
-  padding: var(--space-sm) var(--space-lg);
-  border-radius: 0.75rem;
-  font-size: var(--font-md);
-  font-weight: 500;
-  z-index: 9999;
-  box-shadow: 0 0 10px #00bcd4aa;
-  font-family: 'Segoe UI', sans-serif;
+  left: 50%;
+  transform: translate(-50%, -50%);   /* căn đúng tâm như popup cũ */
+  display: flex;
+  flex-direction: column;             /* xếp dọc */
+  align-items: center;                /* mỗi popup vẫn giữa ngang */
+  gap: .5rem;                         /* khoảng cách giữa các popup */
   pointer-events: none;
+  z-index: 10000;
 }
-.warningPopup {
-  animation: popupFade 1.5s ease-out forwards;
+
+/* ✨ Popup bên trong khay – bỏ fixed & translate cũ */
+#notificationContainer .warningPopup{
+  position: relative;                 /* relative → theo khay */
+  left: auto; top: 0;
+  transform: none;                    /* khay đã lo căn giữa */
+  animation: popupFadeStack 1.5s ease-out forwards;
 }
-@keyframes popupFade {
-  0%   { opacity: 0; transform: translateY(20px); }
-  10%  { opacity: 1; transform: translateY(0); }
-  90%  { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-20px); }
+
+/* Hiệu ứng gần giống cũ nhưng không chứa -50% nữa */
+@keyframes popupFadeStack{
+  0%   {opacity:0;   transform: translateY(20px);}
+  10%  {opacity:1;   transform: translateY(0);}
+  90%  {opacity:1;}
+  100% {opacity:0;   transform: translateY(-20px);}
 }
 
 /* 🌟 Giao diện popup nâng cấp */
@@ -761,8 +771,8 @@ button.active {
 </div>
 
 <div id="score">
-<div id="score-top">Điểm: 0 | ❤️: 3</div>
-<div id="score-bottom">Lv: 1 | ⚡: 0</div>
+<div id="score-top">Kill: 0 | ❤️: 3</div>
+<div id="score-bottom">Level: 1 | ⚡: 0</div>
 </div>  </div>
 <canvas id="game" width="960" height="720"></canvas>
 
@@ -896,6 +906,10 @@ let petActive = false;
 let petEndTime = 0;
 let petRabbit = null;
 let petLastHealTime = 0;
+/* ── chống chọn lại món đồ vừa bỏ ── */
+let lastGiveUpId   = null;   // id món đồ vừa bị bỏ
+let lastGiveUpTime = 0;      // mốc thời gian bỏ
+const RESELECT_CD  = 2000;   // 2 000 ms → cấm chọn lại 2 s
 
 // ⚙️ Trạng thái điều khiển & kỹ năng
 let lastManualShootTime = 0;
@@ -937,6 +951,13 @@ let clonesEndTime = 0;
 
 let blackHoles = []; // Danh sách hố đen
 let extraShockwaves = []; // 🌊 các vòng nổ phụ lan ra
+
+let bloodOrbActive = false;
+let bloodOrbEndTime = 0;
+let bloodOrbs = []; // [{ angle, radius, x, y }]
+let bloodOrbCount = 1; // về sau nâng cấp +1 quả cầu
+let bloodOrbLastDrain = 0;
+let particles = [];
 
 // 🌊 Quản lý wave
 let wave = 1;
@@ -1224,7 +1245,6 @@ function releaseBullet(bullet) {
     bulletPool.push(bullet);
 }
 
-
 // 💥 Explosion Pooling
 function getExplosion(x, y) {
   const e = explosionPool.length ? explosionPool.pop() : { x: 0, y: 0, radius: 0, life: 0, active: true };
@@ -1373,15 +1393,47 @@ function releaseIceball(i) {
 }
 // 🧊 Hiển thị cảnh báo tạm thời
 function showWarning(message, customStyle = {}) {
-  const popup = document.createElement("div");
-  popup.innerText = message;
-  popup.className = "warningPopup";
-  // Gán từng thuộc tính style nếu có
-  for (const [key, value] of Object.entries(customStyle)) {
-    popup.style[key] = value;
+  // 🔸 Tạo khay nếu chưa có
+  const container = document.getElementById('notificationContainer')
+        || (() => {
+             const c = document.createElement('div');
+             c.id = 'notificationContainer';
+             document.body.appendChild(c);
+             return c;
+           })();
+
+  // 🔸 Tạo popup
+  const popup = document.createElement('div');
+  popup.className  = 'warningPopup';
+  popup.textContent = message;
+  Object.assign(popup.style, customStyle);   // nếu cần đổi màu, v.v.
+
+  container.appendChild(popup);
+
+  /* Giới hạn tối đa N popup đồng thời */
+  const MAX = 5;
+  while (container.childElementCount > MAX) {
+    container.firstElementChild.remove();
   }
-  document.body.appendChild(popup);
+
+  /* Tự xoá sau 1,5 s */
   setTimeout(() => popup.remove(), 1500);
+}
+/* ── Buffer gộp popup vật phẩm ─────────────────────────────── */
+const lootBuffer  = {};     // { "⚡":3, "💠":2, "❤️":1 }
+let   lootTimer   = null;   // id setTimeout
+
+function queueLootPopup(icon, delay = 500) {
+  lootBuffer[icon] = (lootBuffer[icon] || 0) + 1;
+
+  clearTimeout(lootTimer);
+  lootTimer = setTimeout(() => {
+    const summary = Object.entries(lootBuffer)
+                  .map(([ico,c]) => `${ico} x${c}`)
+                  .join(', ');
+    showWarning(`🐰 Pet nhặt: ${summary}`);
+    Object.keys(lootBuffer).forEach(k => delete lootBuffer[k]);
+  }, delay);
 }
 
 //🔫 4. Bắn đạn & auto shoot
@@ -1445,8 +1497,7 @@ function autoShootBurst() {
 function activateSwordSkill() {
   if (!swordActive && player.energy >= 3) {
     swordActive = true;
-    swordEndTime = Date.now() + 30000;
-    swordTimer = 0;
+    swordEndTime = Date.now() + 60000;
     player.energy -= 3;
     document.getElementById("bladeBtn").classList.add("active");}}
 
@@ -1454,22 +1505,24 @@ function activateDownwardSwords() {
   if (!bladeActive && player.energy >= 6) {
     bladeActive = true;
     bladeEndTime = Date.now() + 30000;
-    bladeTimer = 0;
     player.energy -= 6;
     document.getElementById("swordBtn").classList.add("active");}}
 
+// Kích hoạt kỹ năng PET – Thỏ màu hồng
 function activatePet() {
-  if (petActive) return;
-
-  petActive = true;
-  petEndTime = Date.now() + 60000; // hoạt động 60s
+  petActive       = true;                      // nay chắc chắn chưa hoạt động
+  petEndTime      = Date.now() + 60000;        // 60 s
   petLastHealTime = Date.now();
-  petRabbit = {
-    x: player.x + 40,
-    y: player.y,
-    radius: 14,
-    speed: 0.6
+
+  petRabbit = {                                // speed tính động mỗi frame
+    x      : player.x + 40,
+    y      : player.y,
+    radius : 14
   };
+
+  const btn        = document.getElementById("PetBtn");
+  btn.innerText    = lastPetText;
+  btn.classList.add("active");
 
   showWarning("🐰 Pet thỏ đã ra trận!");
 }
@@ -1510,29 +1563,23 @@ document.getElementById("fireBtn").onclick = () => {
 };
 // ❄️ Kỹ năng Băng
 document.getElementById("iceBtn").onclick = () => {
-  if (player.level < 3) return showWarning("❄️ Yêu cầu Lv3");
+  if (player.level < 3)   return showWarning("❄️ Yêu cầu Lv3");
   if (player.energy < 12) return showWarning("❄️ Không đủ 12⚡");
-  if (iceActive && Date.now() < iceEndTime) {
-    iceActive = false;
-    iceballs.length = 0;
-    document.getElementById("iceBtn").classList.remove("active");
-    return;
-  }
   if (!iceActive) {
-    iceActive = true;
-    iceballs.length = 0;
+    iceActive  = true;
+    iceballs.length = 0;                    // xoá vòng cũ
     const iceCount = skillUpgrades.iceCount;
     for (let i = 0; i < iceCount; i++) {
       const angle = (2 * Math.PI / iceCount) * i;
-      const iBall = getIceball();
-      iBall.angle = angle;
-      iBall.radius = 60;
-      iBall.x = player.x + Math.cos(angle) * 60;
-      iBall.y = player.y + Math.sin(angle) * 60;
-      iceballs.push(iBall);
+      const b     = getIceball();
+      b.angle  = angle;
+      b.radius = 60;
+      b.x = player.x + Math.cos(angle) * 60;
+      b.y = player.y + Math.sin(angle) * 60;
+      iceballs.push(b);
     }
-    iceEndTime = Date.now() + 60000;
-    player.energy -= 12;
+    iceEndTime      = Date.now() + 60000;   // 60 s hiệu lực
+    player.energy  -= 12;                   // trừ năng lượng đúng 1 lần
     document.getElementById("iceBtn").classList.add("active");
   }
 };
@@ -1546,11 +1593,15 @@ document.getElementById("autoBtn").onclick = () => {
     btn.classList.remove("active");
   }
 };
-// 🧪 Kỹ năng thử nghiệm SP
+// 🐰 Kỹ năng Pet
 document.getElementById("PetBtn").onclick = () => {
-  if (player.energy < 5) return showWarning("🐰 Không đủ 5 ⚡");
-  player.energy -= 5;
-  activatePet();
+  if (petActive) return;                       // đang có thỏ → bỏ
+  if (player.energy < 5) {
+    showWarning("🐰 Không đủ 5 ⚡");
+    return;
+  }
+  activatePet();                               // kích hoạt thành công
+  player.energy -= 5;                          // trừ ⚡ duy nhất 1 lần
 };
 
 //🧟 6. Sinh zombie và boss
@@ -1700,7 +1751,7 @@ function spawnBoss() {
 //🧠 7. Cập nhật UI – chỉ DOM
 // 🧟 Hàm cập nhật Wave riêng biệt (dùng khi wave thay đổi)
 function updateWaveUI() {
-  document.getElementById("score-bottom").innerText = `Lv: ${player.level} |⚡: ${player.energy}`;
+  document.getElementById("score-bottom").innerText = `Level: ${player.level} |⚡: ${player.energy}`;
   setTimeout(() => {
   document.getElementById("waveNumberDisplay").innerText = `Wave: ${wave}`;
 }, 1000); // ⏱️ hiển thị sau 1 giây
@@ -1708,14 +1759,13 @@ function updateWaveUI() {
 }
 // DOM chỉ cập nhật khi giá trị thay đổi
 let lastScore = -1, lastLevel = -1, lastEnergy = -1, lastHearts = -1, lastHighScore = -1; let lastMana = -1;
-let lastBladeText = "", lastSwordText = "", lastFireText = "", lastIceText = "", lastFpsText = "";
+let lastBladeText = "", lastSwordText = "", lastFireText = "", lastIceText = "", lastFpsText = "", lastPetText = "";
 
 function updateUI() {
-  const highScore = Math.max(player.score, parseInt(localStorage.getItem('highScore') || '0'));
+  const highScore = parseInt(localStorage.getItem('highScore') || '0');
   if (player.score > highScore) {
     localStorage.setItem('highScore', player.score);
-  }
-
+}
   if (
     player.score !== lastScore ||
     player.hearts !== lastHearts ||
@@ -1724,7 +1774,7 @@ function updateUI() {
     lastScore = player.score;
     lastHearts = player.hearts;
     lastHighScore = highScore;
-    document.getElementById("score-top").innerText =`Điểm: ${player.score} | ❤️: ${player.hearts}`;
+    document.getElementById("score-top").innerText =`Kill: ${player.score} | ❤️: ${player.hearts}`;
     document.getElementById("highScoreDisplay").innerText = `🏆 Kỷ lục: ${highScore}`;
   }
 
@@ -1832,69 +1882,107 @@ function checkSwordHitsNearbyZombie(s) {
 function updatePet() {
   if (!petActive || !petRabbit) return;
 
-  const DIST_ITEM   = 480;   // bán kính tìm đồ
-  const DIST_FOLLOW = 600;   // xa hơn → bỏ loot, chạy về
-  const TOLERANCE   = 40;    // bám sát chủ
-  const PICK_DIST   = 16;    // tiếp xúc để nhặt
+  /* hằng số */
+  const DIST_ITEM    = 360;
+  const DIST_FOLLOW  = 480;
+  const TOLERANCE    = 40;
+  const PICK_DIST    = 16;
+  const GIVE_UP_MS   = 3000;
+  const MIN_PROGRESS = 20;    // phải tiến ≥20 px sau 3 s
 
+  /* tốc độ */
   petRabbit.speed = (player.speed ?? 1) + 0.4;
 
-  const distToPlayer = distance(petRabbit, player);
-
-  /* 1. Nếu quá xa chủ → quay về */
-  if (distToPlayer > DIST_FOLLOW) {
-    const ang = Math.atan2(player.y - petRabbit.y, player.x - petRabbit.x);
-    petRabbit.x += Math.cos(ang) * petRabbit.speed * 1.6;
-    petRabbit.y += Math.sin(ang) * petRabbit.speed * 1.6;
+  /* 0. quay về nếu xa player quá */
+  if (distance(petRabbit, player) > DIST_FOLLOW) {
+    moveTowards(petRabbit, player, petRabbit.speed * 1.6);
     petRabbit.target = null;
-  } else {
-    /* 2. Chọn loot nếu chưa có */
-    if (!petRabbit.target || !petRabbit.target.active) {
-      petRabbit.target = items
-        .filter(it => it.active && distance(petRabbit, it) < DIST_ITEM)
-        .sort((a, b) => distance(petRabbit, a) - distance(petRabbit, b))[0] || null;
-    }
+    return;
+  }
 
-    /* 3. Di chuyển & xử lý */
+  /* 1. chọn mục tiêu mới */
+  if (!petRabbit.target || !petRabbit.target.active) {
+    petRabbit.target = items
+      .filter(it => {
+        if (!it.active) return false;
+        if (distance(petRabbit, it) > DIST_ITEM) return false;
+        /* cấm chọn lại item vừa bỏ trong 2 s */
+        if (it.id === lastGiveUpId &&
+            Date.now() - lastGiveUpTime < RESELECT_CD) return false;
+        return true;
+      })
+      .sort((a, b) => distance(petRabbit, a) - distance(petRabbit, b))[0] || null;
+
     if (petRabbit.target) {
-      const ang = Math.atan2(
-        petRabbit.target.y - petRabbit.y,
-        petRabbit.target.x - petRabbit.x
-      );
-      petRabbit.x += Math.cos(ang) * petRabbit.speed;
-      petRabbit.y += Math.sin(ang) * petRabbit.speed;
-
-      if (distance(petRabbit, petRabbit.target) < PICK_DIST) {
-        switch (petRabbit.target.type) {
-          case 'energy': player.energy++; showWarning('⚡ Pet nhặt Energy'); break;
-          case 'mana':   player.mana++;   showWarning('💠 Pet nhặt Mana');   break;
-          case 'hp':     player.hearts++; showWarning('❤️ Pet nhặt HP');     break;
-          case 'box':    openItemBox();                                     break;
-        }
-        petRabbit.target.active = false;
-        petRabbit.target = null;
-      }
-
-    } else if (distToPlayer > TOLERANCE) {
-      const ang = Math.atan2(player.y - petRabbit.y, player.x - petRabbit.x);
-      petRabbit.x += Math.cos(ang) * petRabbit.speed * 1.2;
-      petRabbit.y += Math.sin(ang) * petRabbit.speed * 1.2;
+      petRabbit.chaseStart    = Date.now();
+      petRabbit.startDistance = distance(petRabbit, petRabbit.target);
     }
   }
 
-  /* 4. Tự hồi máu mỗi 10 s */
+  /* 2. đuổi & nhặt */
+  if (petRabbit.target) {
+    const dNow     = distance(petRabbit, petRabbit.target);
+    const elapsed  = Date.now() - petRabbit.chaseStart;
+    const progress = petRabbit.startDistance - dNow;
+
+    /* bỏ nếu >3 s mà tiến <20 px */
+    if (elapsed > GIVE_UP_MS && progress < MIN_PROGRESS) {
+      giveUp();
+      return;
+    }
+
+    /* bỏ nếu mục tiêu lại quá xa player */
+    if (distance(player, petRabbit.target) > DIST_FOLLOW) {
+      giveUp();
+      return;
+    }
+
+    moveTowards(petRabbit, petRabbit.target, petRabbit.speed);
+
+    if (dNow < PICK_DIST) collectLoot();
+  }
+  /* 3. bám player khi không có mục tiêu */
+  else if (distance(petRabbit, player) > TOLERANCE) {
+    moveTowards(petRabbit, player, petRabbit.speed * 1.2);
+  }
+
+  /* 4. hồi máu & hết giờ */
   if (Date.now() - petLastHealTime >= 10000) {
     petLastHealTime = Date.now();
     player.hearts++;
-    showWarning('❤️ Pet hồi máu!');
+    showWarning("❤️ Pet hồi máu!");
   }
-
-  /* 5. Hết thời gian tồn tại */
-  if (Date.now() >= petEndTime) {
+    if (Date.now() >= petEndTime) { // kiểm tra hết thời gian ngay đầu hàm đảm bảo luôn chạy đúng lúc
     petActive = false;
     petRabbit = null;
-    showWarning('🐰 Pet đã rời đi.');
+    showWarning("🐰 Pet đã rời đi.");
   }
+}
+
+/* ───────── helpers ───────── */
+function moveTowards(obj, target, spd) {
+  const ang = Math.atan2(target.y - obj.y, target.x - obj.x);
+  obj.x += Math.cos(ang) * spd;
+  obj.y += Math.sin(ang) * spd;
+}
+
+function collectLoot() {
+  const t = petRabbit.target;
+  switch (t.type) {
+    case "energy": player.energy++; queueLootPopup("⚡"); break;
+    case "mana":   player.mana++;   queueLootPopup("💠"); break;
+    case "hp":     player.hearts++; queueLootPopup("❤️"); break;
+    case "box":    openItemBox(); break;
+  }
+  t.active = false;
+  petRabbit.target = null;
+}
+
+function giveUp() {
+  lastGiveUpId   = petRabbit.target.id;   // ghi nhớ id
+  lastGiveUpTime = Date.now();
+  petRabbit.target = null;
+  showWarning("🐰 đừng đi xa, quay về!");
 }
 
 //🔄 8. Cập nhật logic game (Main loop logic)
@@ -2087,6 +2175,23 @@ iceballs.length = 0;
 iceBtn.innerText = "❄️ Băng";
 iceBtn.classList.remove("active");
 }}
+// === Kỹ năng PET ===
+if (petActive) {
+  const remaining = Math.ceil((petEndTime - Date.now()) / 1000);  
+  const petBtn    = document.getElementById("PetBtn");
+
+  if (remaining > 0) {
+    const petText = `🐰 ${remaining}s`;
+    if (petText !== lastPetText) {        // tránh gán DOM thừa
+      lastPetText      = petText;
+      petBtn.innerText = petText;
+    }
+  } else {
+    // Hết giờ
+    petBtn.innerText = "🐰 Pet";
+    petBtn.classList.remove("active");
+  }
+}
 
 updateBullets(); // gọi hàm đã viết sử dụng object pooling
 zombies.forEach((z, zi) => {
@@ -2663,6 +2768,59 @@ if (clones.length === 2) {
     });
   }
 }
+// === Kỹ năng "🩸 Quả Cầu Hấp Huyết"
+if (bloodOrbActive) {
+    if (Date.now() > bloodOrbEndTime) {
+        bloodOrbActive = false;
+        bloodOrbs = [];
+        return; // Kết thúc kỹ năng ngay khi hết thời gian
+    }
+
+    bloodOrbs.forEach(o => {
+        o.angle += 0.01; // Tốc độ xoay quanh player
+        o.x = player.x + Math.cos(o.angle) * o.radius;
+        o.y = player.y + Math.sin(o.angle) * o.radius;
+
+        // Tìm zombie gần nhất trong bán kính 300
+        let nearest = null;
+        let nearestDist = Infinity;
+        zombies.forEach(z => {
+            if (!z.active) return;
+            const d = distance(o, z);
+            if (d < 300 && d < nearestDist) {
+                nearest = z;
+                nearestDist = d;
+            }
+        });
+
+        if (nearest !== o.target) {
+            o.target = nearest;
+            o.lockTime = Date.now();
+        }
+
+        if (!o.target) return;
+
+        // Chỉ hút máu sau khi lock mục tiêu 0.4 giây
+        if (Date.now() - o.lockTime > 400 && Date.now() - bloodOrbLastDrain > 300) {
+            bloodOrbLastDrain = Date.now();
+            const skill = activeSkills.find(s => s.name === "Quả cầu hấp huyết");
+            dealDamageToZombie(o.target, skill?.baseDamage || 1);
+            player.hearts++;
+            showWarning("❤️ Hút máu +1");
+            // Trong update Blood Orb mỗi lần hút máu:
+for (let i = 0; i < 2; i++) {
+    createBloodOrbParticle(o);
+}
+// Trong hút máu Blood Orb:
+for (let i = 0; i < 2; i++) {
+    createBloodOrbParticleOnBeam(o);
+}
+
+        }
+    });
+}
+updateParticles();
+
 updatePet();   // 🐰 xử lý pet mỗi frame
 
 zombies = zombies.filter(z => z.active);
@@ -2783,6 +2941,139 @@ function drawDiagonalStripes(ctx, x, y, width, height, stripeColor = "#666", spa
   }
 
   ctx.restore();
+}
+function drawBloodOrb(ctx) {
+    if (!bloodOrbActive) return;
+    bloodOrbs.forEach(o => {
+        ctx.save();
+        ctx.translate(o.x, o.y);
+
+        // Quả cầu tự xoay quanh chính nó
+        ctx.rotate(frame / 100);
+
+        // === Vẽ các gai dài ===
+        ctx.shadowBlur = 6;         // Thêm blur cho các gai
+        ctx.shadowColor = "red";
+        for (let i = 0; i < 12; i++) {
+            const angle = (Math.PI * 2 / 12) * i;
+            const x = Math.cos(angle) * 24; // Gai dài hơn hẳn
+            const y = Math.sin(angle) * 24;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(x, y);
+            ctx.strokeStyle = "rgba(50, 0, 0, 0.7)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // === Vẽ vòng tròn ngoài tối, viền đỏ bóng ===
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(60, 0, 0, 0.9)";
+        ctx.strokeStyle = "rgba(255,0,0,0.7)";
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+
+        // === Vẽ vòng tròn trong đỏ nhạt, trong suốt hơn ===
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 80, 80, 0.05)"; // 📍 Đỏ rất nhạt, trong suốt
+        ctx.fill();
+        ctx.restore();
+
+        // === Icon 🩸 chính giữa ===
+        ctx.font = "1rem Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "white";
+        ctx.fillText("🩸", o.x, o.y);
+
+        // === Beam nhịp tim ===
+        if (!o.target) return;
+        const z = o.target;
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y);
+        const segments = 16;
+        for (let i = 0; i <= segments; i++) {
+            const t = i / segments;
+            const x = o.x + (z.x - o.x) * t;
+            const y = o.y + (z.y - o.y) * t + Math.sin(t * 6 * Math.PI + frame / 8) * 5;
+            ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "rgba(255,0,0,0.6)";
+        ctx.lineWidth = 2;
+        ctx.shadowBlur = 4;
+        ctx.shadowColor = "red";
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+    });
+}
+function createBloodOrbParticleOnBeam(orb) {
+    if (!orb.target) return;
+
+    // Random vị trí dọc theo beam từ quả cầu tới zombie
+    const t = Math.random(); // Từ 0 đến 1
+    const x = orb.x + (orb.target.x - orb.x) * t;
+    const y = orb.y + (orb.target.y - orb.y) * t;
+
+    const dx = orb.x - x;
+    const dy = orb.y - y;
+    const speed = 0.5 + Math.random() * 0.5;
+
+    particles.push({
+        x: x,
+        y: y,
+        vx: dx * 0.02 * speed,
+        vy: dy * 0.02 * speed,
+        alpha: 1,
+        size: 1 + Math.random() * 1,
+        color: 'rgba(255, 0, 0, 0.6)',
+        fastFade: true // Đánh dấu hạt tan nhanh
+    });
+}
+
+// Tạo 1 hạt nhỏ bay ngược vào quả cầu mỗi khi hút máu
+function createBloodOrbParticle(orb) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 40 + Math.random() * 20;
+    const speed = 0.5 + Math.random() * 0.5;
+
+    particles.push({
+        x: orb.x + Math.cos(angle) * radius,
+        y: orb.y + Math.sin(angle) * radius,
+        vx: (orb.x - (orb.x + Math.cos(angle) * radius)) * speed * 0.02,
+        vy: (orb.y - (orb.y + Math.sin(angle) * radius)) * speed * 0.02,
+        alpha: 1,
+        size: 1 + Math.random() * 1,
+        color: 'rgba(255, 0, 0, 0.6)',
+        fastFade: true // Đánh dấu hạt tan nhanh
+    });
+}
+// Update vị trí hạt, giảm dần alpha để biến mất
+function updateParticles() {
+    particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        // Hạt hút máu tan nhanh, hạt khác tan chậm
+        if (p.fastFade) {
+            p.alpha -= 0.006; // tan cực nhanh
+        } else {
+            p.alpha -= 0.0006; // tan mượt mượt ~5s
+        }
+    });
+    particles = particles.filter(p => p.alpha > 0);
+}
+// Vẽ hạt máu bay về quả cầu
+function drawParticles(ctx) {
+    particles.forEach(p => {
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    });
 }
 
 //🎨 9. Vẽ khung hình (draw canvas)
@@ -3368,6 +3659,9 @@ if (petRabbit && petActive) {
   ctx.shadowBlur   = 0;
   ctx.shadowColor  = "transparent";
 }
+drawParticles(ctx);
+
+drawBloodOrb(ctx);
 drawBlackHole();
 drawLightningBolts(); // 🌩️ Vẽ tia sét
 ctx.restore(); // kết thúc dịch chuyển camera
@@ -3661,6 +3955,8 @@ loop();
 //🧼 11. Các đoạn khởi tạo UI sau canvas
 // Hàm bắt đầu game
 function startGame() {
+  // Hiển thị tổng điểm
+  document.getElementById("highScoreDisplay").innerText = `🏆 Kỷ lục: ${localStorage.getItem('highScore') || 0}`;
   const nameInput = document.getElementById("playerNameInput");
   player.name = nameInput.value.trim() || "Player";
   document.getElementById("startMenu").style.display = "none";
@@ -4160,7 +4456,7 @@ const skillsData = [
   {
     name: "Ảo ảnh phân thân",
     icon: "🎭",
-    manaCost: 10,
+    manaCost: 30,
     duration: 45000,
     baseDamage: 5,
     description: "Triệu hồi 2 bản sao hỗ trợ bắn."
@@ -4188,13 +4484,15 @@ const skillsData = [
     baseDamage: 100,
     description: "Bom hạt nhân phát nổ toàn bản đồ, sát thương cực lớn."
   },
-  {
-    name: "Kỹ năng A",
-    icon: "🅰️",
-    manaCost: 0,
-    duration: 0,
-    description: "Kỹ năng thử nghiệm A"
-  },
+{
+    name: "Quả cầu hấp huyết",
+    icon: "🩸",
+    manaCost: 45,
+    duration: 25000,
+    baseDamage: 2,
+    description: "Triệu hồi quả cầu đỏ bay quanh người chơi.\nMỗi giây hút máu zombie gần nhất, gây sát thương và hồi 1 HP.",
+    upgrades: []
+},
   {
     name: "Kỹ năng B",
     icon: "🅱️",
@@ -4297,7 +4595,7 @@ effect: () => {
 });
 }
 
-// 🎯 Nếu là kỹ năng Tên lửa thì thêm nâng cấp số lượng (1 lần duy nhất, cấp Đỏ)
+// 🎯 Nếu là kỹ năng Tên lửa thì thêm nâng cấp số lượng
     if (skill.name === "Tên lửa F18") {
       skill.upgrades.push({
         name: `${skill.icon} +1 tên lửa (tối đa 5)`,
@@ -4311,6 +4609,20 @@ effect: () => {
 }
 }
 });
+}
+if (skill.name === "Quả cầu hấp huyết") {
+    skill.upgrades.push({
+        name: "🩸 +1 quả cầu (tối đa 2)",
+        tier: "Đỏ",
+        effect: () => {
+            const skill = activeSkills.find(s => s.name === "Quả cầu hấp huyết");
+            if (skill) {
+                skill.level = Math.min((skill.level || 0) + 1, 2);
+                showWarning("🩸 +1 Quả cầu!");
+                updateSkillsList();
+            }
+        }
+    });
 }
 }
 });
@@ -4426,6 +4738,7 @@ function activateSkill(skill) {
     case "Hố đen": activateBlackHole(skill); break;
     case "Biến hình": activateDisguise(skill); break;
     case "Boom hạt nhân": activateNuclearBomb(skill); break;
+    case 'Quả cầu hấp huyết':activateBloodOrb(skill); break;
   }
 // Làm sáng nút kỹ năng tương ứng và đếm ngược
 const list = document.getElementById('skills-list').children;
@@ -4796,118 +5109,161 @@ function activateDisguise(skill) {
       if (Math.random() < 0.6) {
         const expressions = ["😕", "🤢", "😴", "😳", "🤮"];
         z.iconToDraw = expressions[Math.floor(Math.random() * expressions.length)];
-        setTimeout(() => { z.iconToDraw = null; }, 3000); // Biểu cảm biến mất sau 3s
+        setTimeout(() => { z.iconToDraw = null; }, 5000); // Biểu cảm biến mất sau 5s
       }
     }
   });
-
   setTimeout(() => {
     disguiseActive = false;
   }, skill.duration);
 }
-
+// Màu cho bom hạt nhân khi phát nổ
+const colors = [
+    "rgba(255,255,255,0.7)", // trắng
+    "rgba(255,0,0,0.7)",     // đỏ
+    "rgba(0,255,0,0.7)",     // xanh lá
+    "rgba(0,200,255,0.7)",   // cyan
+    "rgba(255,200,0,0.7)",   // vàng
+    "rgba(255,0,255,0.7)"    // tím
+];
 // ☢️ Bom Hạt Nhân: Rơi xuống giữa màn hình, đếm ngược 5s rồi tạo vòng nổ lan rộng
 function activateNuclearBomb(skill) {
-  // Chỉ cho phép 1 bom hạt nhân cùng lúc
-  if (nuclearBombs.length >= 1) return;
+    if (nuclearBombs.length >= 1) return;
+    nuclearBombs.push({
+        x: player.x,
+        y: 100,
+        vy: 3.5,
+        exploded: false,
+        landed: false,
+        timerAfterLand: 5 * 60,
+        damage: skill.baseDamage * 10,
+        radius: 22,
+        finalY: player.y,
+        shockwave: false,
+        shockwaveRadius: 0,
+        shockwaveSpeed: 2
+    });
+    const updateInterval = setInterval(() => {
+        if (nuclearBombs.length === 0) {
+            clearInterval(updateInterval);
+            return;
+        }
 
-nuclearBombs.push({
-  x: player.x,                   // rơi đúng tại người chơi
-  y: 100,                           // Vị trí rơi bắt đầu (cao bao nhiêu)
-  vy: 3.5,                          // Tốc độ rơi của bom (tăng sẽ rơi nhanh)
-  exploded: false,
-  landed: false,
-  timerAfterLand: 5 * 60,           // Thời gian countdown sau khi chạm đất (60 frame = 1s) => 5s
-  damage: skill.baseDamage * 10,     // Sát thương bom (tăng/giảm tùy ý)
-  radius: 22,                       // Bán kính va chạm khi đang rơi (thường không cần chỉnh nhiều)
-  finalY: player.y,              // nổ tại vị trí hiện tại của player
-  shockwave: false,
-  shockwaveRadius: 0,               // Bán kính sóng xung kích bắt đầu
-  shockwaveSpeed: 2                // Tốc độ lan sóng xung kích (càng lớn sóng càng nhanh)
-});
+        const bomb = nuclearBombs[0];
+        if (bomb.exploded && !bomb.shockwave) return;
+        // 💨 Khi bom chạm đất – tạo hạt bụi bay vào tâm bom
+        if (bomb.landed && !bomb.exploded) {
+            for (let i = 0; i < 2; i++) {
+                particles.push({
+                    x: bomb.x + (Math.random() - 0.5) * 300,
+                    y: bomb.y + (Math.random() - 0.5) * 300,
+                    vx: (bomb.x - (bomb.x + (Math.random() - 0.5) * 300)) * 0.02,
+                    vy: (bomb.y - (bomb.y + (Math.random() - 0.5) * 300)) * 0.02,
+                    size: Math.random() * 2 + 1,
+                    color: "rgba(200,200,200,0.5)",
+                    alpha: 1
+                });
+            }
+        }
 
-// Hàm update trạng thái của bom
-const updateInterval = setInterval(() => {
-// Không còn bom hạt nhân nào thì clearInterval
-if (nuclearBombs.length === 0) { clearInterval(updateInterval); return; }
-const bomb = nuclearBombs[0];
-if (bomb.exploded && !bomb.shockwave) return;
+        // Bom rơi xuống
+        if (!bomb.landed) {
+            bomb.y += bomb.vy;
+            if (bomb.y >= bomb.finalY) {
+                bomb.landed = true;
+                bomb.y = bomb.finalY;
+            }
+        }
+        // Đếm ngược nổ
+        else if (!bomb.exploded) {
+            bomb.timerAfterLand--;
+            if (bomb.timerAfterLand <= 0) {
+                explodeNuclearBomb(bomb);
+            }
+        }
 
-// Nếu bom chưa nổ
-if (!bomb.landed) {
-// Bom rơi xuống
-  bomb.y += bomb.vy;
-// Không còn kiểm tra va chạm zombie khi rơi nữa!
-// Bom chỉ chạm đất và dừng lại
-if (bomb.y >= bomb.finalY) {
-   bomb.landed = true;
-   bomb.y = bomb.finalY;
-// Bắt đầu đếm ngược phát nổ
+        // Sóng xung kích sau khi nổ
+        if (bomb.exploded && bomb.shockwave) {
+            bomb.shockwaveRadius += bomb.shockwaveSpeed;
+            zombies.forEach(z => {
+                if (z.active && distance(bomb, z) < bomb.shockwaveRadius) {
+                    dealDamageToZombie(z, bomb.damage);
+                }
+            });
+            enemyBullets.forEach(b => {
+                if (!b.active) return;
+                if (distance(bomb, b) < bomb.shockwaveRadius) {
+                    releaseEnemyBullet(b);
+                    explosions.push(getExplosion(b.x, b.y));
+                }
+            });
+            if (bomb.shockwaveRadius > Math.max(canvas.width, canvas.height) * 1.4) {
+                nuclearBombs.shift();
+                bomb.shockwave = false;
+            }
+        }
+    }, 1000 / 60);
+    // Hàm phát nổ
+    function explodeNuclearBomb(bomb) {
+        bomb.exploded = true;
+        bomb.shockwave = true;
+        bomb.shockwaveRadius = 0;
+        explosions.push(getExplosion(bomb.x, bomb.y)); // 💥 hiệu ứng nổ nhỏ trung tâm
+        // 🌊 Thêm 2 vòng nổ phụ mỗi 2 giây
+        setTimeout(() => {
+            extraShockwaves.push({
+                x: bomb.x,
+                y: bomb.y,
+                radius: 0,
+                maxRadius: 300,
+                color: "red",
+                alpha: 1
+            });
+        }, 2000);
+        setTimeout(() => {
+            extraShockwaves.push({
+                x: bomb.x,
+                y: bomb.y,
+                radius: 0,
+                maxRadius: 400,
+                color: "cyan",
+                alpha: 1
+            });
+        }, 4000);
+        // 💨 Hạt bụi bay ra khi bom phát nổ
+        for (let i = 0; i < 60; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 4 + 1;
+    const color = colors[Math.floor(Math.random() * colors.length)]; // màu ngẫu nhiên
+    particles.push({
+        x: bomb.x,
+        y: bomb.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: Math.random() * 3 + 1,
+        color: color,
+        alpha: 1
+    });
 }
-} else if (!bomb.exploded) {
-// Đang chờ nổ (đã chạm đất)
-  bomb.timerAfterLand--;
-  if (bomb.timerAfterLand <= 0) {
-// Khi countdown về 0, mới nổ
-    explodeNuclearBomb(bomb);
 }
 }
-// Sóng xung kích sau khi nổ
-if (bomb.exploded && bomb.shockwave) {
-  bomb.shockwaveRadius += bomb.shockwaveSpeed;
+// 🩸 Quả cầu hấp huyết
+function activateBloodOrb(skill) {
+    bloodOrbActive = true;
+    bloodOrbEndTime = Date.now() + skill.duration;
+    player.mana -= skill.manaCost;
 
-  zombies.forEach(z => {
-    if (z.active && distance(bomb, z) < bomb.shockwaveRadius) {
-      dealDamageToZombie(z, bomb.damage);
-    }
-  });
+    // Xác định số lượng quả cầu theo level (tối đa 2)
+    const maxCount = Math.min(1 + (skill.level || 0), 2);
+    bloodOrbCount = maxCount;
 
-  enemyBullets.forEach(b => {
-    if (!b.active) return;
-    if (distance(bomb, b) < bomb.shockwaveRadius) {
-      releaseEnemyBullet(b);
-      explosions.push(getExplosion(b.x, b.y)); // hiệu ứng nổ nhỏ
-    }
-  });
-
-  if (bomb.shockwaveRadius > Math.max(canvas.width, canvas.height) * 1.4) {
-    nuclearBombs.shift();
-    bomb.shockwave = false;
-  }
+    bloodOrbs = Array.from({ length: maxCount }, (_, i) => ({
+        angle: (2 * Math.PI / maxCount) * i,
+        radius: 60,
+        x: player.x,
+        y: player.y
+    }));
 }
-}, 1000 / 60);
-
-// Hàm phát nổ
-  function explodeNuclearBomb(bomb) {
-    bomb.exploded = true;
-    bomb.shockwave = true;
-    bomb.shockwaveRadius = 0;
-    explosions.push(getExplosion(bomb.x, bomb.y)); // 💥 hiệu ứng nổ nhỏ trung tâm
-// 🌊 Thêm 2 vòng nổ phụ mỗi 2 giây
-setTimeout(() => {
-  extraShockwaves.push({
-    x: bomb.x,
-    y: bomb.y,
-    radius: 0,
-    maxRadius: 300,
-    color: "red",
-    alpha: 1
-  });
-}, 2000);
-
-setTimeout(() => {
-  extraShockwaves.push({
-    x: bomb.x,
-    y: bomb.y,
-    radius: 0,
-    maxRadius: 400,
-    color: "cyan",
-    alpha: 1
-  });
-}, 4000);
-}
-}
-
 // 📌 Bật/tắt bảng kỹ năng bằng phím X
 document.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'x') {
@@ -4958,7 +5314,6 @@ function showInfo() {
 function hideInfo() {
   document.getElementById("infoOverlay").style.display = "none";
 }
-
 
 </script>
 <!-- 🌟 Popup khi lên cấp -->
@@ -5023,6 +5378,7 @@ FPS: --
   <h3>🎓 Chọn kỹ năng hoặc nâng cấp</h3>
   <div class="upgradeChoices" id="skillChoices"></div>
 </div>
+<div id="notificationContainer" aria-live="polite"></div>
 
 </body>
 </html>
