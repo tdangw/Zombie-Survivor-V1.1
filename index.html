@@ -48,7 +48,7 @@
 }
 
   body { margin: 0; background: #111; overflow: hidden; font-family: sans-serif; }
-  canvas { display: block; margin: auto; background: radial-gradient(#333, #000); transition: background 1s ease; }
+  canvas { display: block; margin: auto; transition: background 1s ease; }
 /* 🎯 Giao diện chính */
 #ui {
   position: absolute;
@@ -648,7 +648,7 @@ button.active {
 #waveNumberDisplay {
   position: fixed;
   top: 12vh; /* giống waveTimerDisplay */
-  left: 52%; /* lệch phải so với thời gian ở 50% */
+  left: 52.5%; /* lệch phải so với thời gian ở 50% */
   transform: translateX(-50%);
   font-size: 1.1rem;
   color: #aefeff;
@@ -694,6 +694,22 @@ button.active {
   z-index: 10000;
 }
 .skill-item:hover::after { opacity: 1; }
+#bigBossRespawnDisplay {
+    position: fixed;
+    top: 12vh;
+    left: 24vw;
+    background: rgba(0, 0, 0, 0.6);
+    border: 2px solid violet;
+    border-radius: 0.5rem;
+    padding: 0.4rem 0.8rem;
+    color: violet;
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    text-align: center;
+    min-width: 6rem;
+    z-index: 10;
+    text-shadow: 0 0 5px violet;
+}
 
 /* kết thúc style */
 </style>
@@ -839,6 +855,7 @@ button.active {
 <div id="wavePopup">Wave 1</div>
 
 <!-- ⏳ Đồng hồ đếm thời gian wave -->
+<div id="bigBossRespawnDisplay">BigBoss: --</div>
 <div id="waveTimerDisplay">01:30:00</div>
 <div id="waveNumberDisplay">Wave: 1</div>
 <!-- Mini map -->
@@ -846,6 +863,26 @@ button.active {
 <script>
 // 🧱 1. Biến toàn cục – Cấu hình & Khởi tạo
 let camera = { x: 0, y: 0 }; // 📷 Vị trí camera
+let backgroundStars = [];
+let backgroundBirds = [];
+let backgroundTrees = [];
+let backgroundClouds = [];
+let backgroundPlanes = [];
+let backgroundMushrooms = [];
+let backgroundRocks = [];
+let backgroundBalloons = [];
+let backgroundSeeds = [];
+let dayTime = 0;
+let dayDirection = 1; // giữ lại cờ này như cũ
+const dayDuration = 600; // 1 vòng ngày đêm = 96 giây thực tế
+let lastUpdateTime = Date.now();
+let prevIsNight = isNight();
+let backgroundBigStars = [];
+let globalDeltaTime = 0;
+
+let lastBigBossTimerUpdate = performance.now();
+let bigBossRespawnTimer = 0;
+const bigBossRespawnInterval = 3; // giây
 
 // 🔫 Cấu hình bắn
 let shootCooldown = 1000;        // ⏱ Delay giữa mỗi đợt bắn
@@ -871,7 +908,7 @@ let skillStats = {};             // 📊 Thống kê kỹ năng
 const player = {
   x: 480, y: 360, size: 20, speed: 1,
   hearts: 10, energy: 1111, mana: 1111,
-  level: 11, score: 0,
+  level: 1, score: 0,
   hitTimer: 0,
   name: "Player"
 };
@@ -961,7 +998,7 @@ let particles = [];
 
 // 🌊 Quản lý wave
 let wave = 1;
-let waveTime = 90; // Thời gian mỗi wave
+let waveTime = 180; // Thời gian mỗi wave
 let waveTimer = waveTime;
 let lastWaveTime = null;
 let gameStarted = false;
@@ -998,63 +1035,6 @@ let activePlanes = [];   // 🛬 Danh sách máy bay đang hoạt động
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-  // ✨ Đổi nền theo level
-const levelBackgrounds = [
-  "radial-gradient(circle at center, #2c3e50, #000000)",        // Lv1: Xanh đêm hiện đại
-  "radial-gradient(circle at center, #4b79a1, #283e51)",         // Lv2: Xanh trời lạnh
-  "radial-gradient(circle at center, #1e3c72, #2a5298)",         // Lv3: Biển sâu
-  "radial-gradient(circle at center, #8e44ad, #2c3e50)",         // Lv4: Tím không gian
-  "linear-gradient(to right, #3e5151, #decba4)",         // Lv5: Nâu kem mộc mạc
-  "linear-gradient(to right, #2c3e50, #4ca1af)",         // Lv6: Xanh đậm mát mắt
-  "radial-gradient(circle at center, #00bf8f, #001510)",         // Lv7: Lục bảo ngọc
-  "linear-gradient(to right, #355c7d, #6c5b7b)",         // Lv8: Tím tro huyền ảo
-  "linear-gradient(to right, #403b4a, #e7e9bb)",         // Lv9: Xám tím phối vàng nhạt
-  "radial-gradient(circle at center, #1f4037, #99f2c8)",          // Lv10: Rừng mát
-
-  "radial-gradient(circle at center, #ffffff33, #00ffff22, #000000)",   // Lv11: Hơi sáng giữa biển tối
-  "linear-gradient(to top, #2c3e50, #4b79a1, #283e51)",                 // Lv12: Sương mù biển đêm
-  "linear-gradient(to right, #1e3c72, #2a5298, #000000)",               // Lv13: Xuyên không gian tối
-  "radial-gradient(circle at 30% 70%, #8e44ad, #2c3e50, #000000)",      // Lv14: Tím ánh sâu
-  "linear-gradient(to bottom, #e96443, #904e95, #000000)",              // Lv15: Cam tím chiều tà
-  "radial-gradient(circle at top left, #ff512f, #dd2476, #111111)",     // Lv16: Mơ hồng cháy bỏng
-  "linear-gradient(to right, #00bf8f, #001510, #000000)",               // Lv17: Ngọc lục trong đêm
-  "radial-gradient(circle at 70% 20%, #2980b9, #6dd5fa, #0a0a0a)",      // Lv18: Mắt biển dịu dàng
-  "linear-gradient(to top, #607d8b, #aabecf, #2c3e50)", // Lv19: Mây chì chiều muộn
-  "radial-gradient(circle at bottom, #1f4037, #99f2c8, #000000)",       // Lv20: Rừng khuya sương mát
-
-  "linear-gradient(to right, #ff6e7f, #bfe9ff, #003973, #000000)",      // Lv21: Hồng băng tan
-  "radial-gradient(circle at center, #ff9a9e, #fad0c4, #000000)",       // Lv22: Hoa hồng huyền ảo
-  "linear-gradient(to left, #134e5e, #71b280, #f0f0f0, #000000)",       // Lv23: Lục lam mơ màng
-  "radial-gradient(circle at 60% 40%, #43cea2, #185a9d, #0d0d0d)",      // Lv24: Sóng vỗ xanh thẳm
-  "linear-gradient(to bottom, #4568dc, #b06ab3, #f7971e, #000000)",     // Lv25: Chiều vũ trụ
-  "radial-gradient(circle at top, #614385, #516395, #cccccc, #000000)", // Lv26: Sương mờ cổ kính
-  "linear-gradient(to right, #e53935, #e35d5b, #ffeeee, #000000)",      // Lv27: Đỏ bừng thanh tịnh
-  "radial-gradient(circle at bottom left, #8360c3, #2ebf91, #001f1f)",  // Lv28: Mộng lục tím
-  "linear-gradient(to top left, #003973, #e5e5be, #ffcc70, #000000)",   // Lv29: Hoàng hôn vàng bạc
-  "radial-gradient(circle at center, #0f2027, #203a43, #2c5364, #000000)", // Lv30: Đêm thiên hà lạnh
-
-  "linear-gradient(to top, #102027, #37474f, #607d8b, #90a4ae, #cfd8dc)",           // Lv31: Mờ sương từ biển
-  "linear-gradient(to bottom, #0d47a1, #1976d2, #42a5f5, #90caf9, #e3f2fd)",        // Lv32: Trời xanh phân tầng
-  "linear-gradient(120deg, #1b5e20, #388e3c, #66bb6a, #a5d6a7, #e8f5e9)",           // Lv33: Tầng rừng bừng sáng
-  "linear-gradient(150deg, #4e342e, #6d4c41, #8d6e63, #bcaaa4, #efebe9)",           // Lv34: Sương mộc tàn tạ
-  "linear-gradient(to left, #263238, #455a64, #607d8b, #90a4ae, #cfd8dc)",          // Lv35: Đường chân trời tro xám
-  "linear-gradient(to top left, #3e2723, #5d4037, #8d6e63, #d7ccc8, #fbe9e7)",      // Lv36: Đất đỏ hoài niệm
-  "linear-gradient(to bottom right, #01579b, #0288d1, #4fc3f7, #b3e5fc, #e1f5fe)",  // Lv37: Lớp sóng dâng lên
-  "linear-gradient(45deg, #1a237e, #3949ab, #7986cb, #c5cae9, #e8eaf6)",            // Lv38: Ánh sáng chân trời
-  "linear-gradient(to right, #006064, #00838f, #00acc1, #4dd0e1, #e0f7fa)",         // Lv39: Biển sâu tầng mây
-  "linear-gradient(to top, #212121, #424242, #616161, #9e9e9e, #f5f5f5)",           // Lv40: Xám tầng tầng lớp lớp
-
-  "radial-gradient(circle at center, #0b0c10, #1f2833, #1c1c1c, #121212, #080808, #000000)", // Lv41: Lõi xoáy tĩnh lặng
-  "radial-gradient(circle at 60% 40%, #1a1a1a, #232323, #2c2c2c, #121212, #090909, #000000)", // Lv42: Hố đen bị lệch
-  "radial-gradient(circle at bottom, #000000, #1a1a1a, #2e2e2e, #1e1e1e, #0c0c0c, #000000)",  // Lv43: Cổng dưới vực
-  "radial-gradient(circle at 40% 60%, #0e0e0e, #191919, #262626, #1c1c1c, #101010, #000000)", // Lv44: Vòng xoáy 
-  "radial-gradient(circle at top left, #080808, #1c1c1c, #2a2a2a, #151515, #090909, #000000)", // Lv45: Lỗ hổng ánh sáng
-  "radial-gradient(circle at center, #050505, #111111, #1a1a1a, #232323, #111111, #000000)",   // Lv46: Tầng bóng tối
-  "radial-gradient(circle at 50% 70%, #0a0a0a, #1f1f1f, #2e2e2e, #1c1c1c, #0c0c0c, #000000)",   // Lv47: Hầm ngầm cấm
-  "radial-gradient(circle at 30% 70%, #1d1d1d, #292929, #373737, #252525, #131313, #000000)",   // Lv48: Hố xoắn đen 
-  "radial-gradient(circle at bottom right, #101010, #1b1b1b, #2a2a2a, #1b1b1b, #0e0e0e, #000000)", // Lv49: Giao điểm 
-  "radial-gradient(circle at center, #000000, #111111, #1c1c1c, #111111, #000000, #000000)"     // Lv50: Tâm tối vô tận
-];
 // 🌀 Object Pooling
 const bulletPool = [];
 const explosionPool = [];
@@ -1294,13 +1274,27 @@ function releaseEnemyBullet(b) {
 
 // 🧟 Zombie Pooling
 function getZombie() {
-  let z = zombiePool.length ? zombiePool.pop() : {
-    x: 0, y: 0, radius: 15, canHit: true, speed: 1,
-    color: "hotpink", isBoss: false, hp: 1, active: true
-  };
-  z.active = true;
-  z._killed = false; // reset lại khi spawn
-  return z;
+    let z = zombiePool.length ? zombiePool.pop() : {
+        x: 0, y: 0, radius: 15, canHit: true, speed: 1,
+        color: "hotpink", isBoss: false, isBigBoss: false,
+        hp: 1, active: true, type: "normal", level: 1
+    };
+
+    // Reset lại toàn bộ khi lấy từ pool
+    z.active = true;
+    z._killed = false;
+    z.isBoss = false;
+    z.isBigBoss = false;
+    z.type = "normal";
+    z.color = "hotpink";
+    z.radius = 15;
+    z.hp = 1;
+    z.level = 1;
+    z.baseSpeed = 0.1 + Math.random() * 0.1;
+    z.speed = z.baseSpeed;
+    z.canHit = true;
+
+    return z;
 }
 
 function releaseZombie(z) {
@@ -1320,19 +1314,24 @@ function killZombie(z) {
   player.score++;
 
   // 📊 Đếm theo cấp (level 1-10)
-  if (z.level && z.level >= 1 && z.level <= 10) {
+if (z.level && z.level >= 1 && z.level <= 10) {
     zombieByLevel[z.level] = (zombieByLevel[z.level] || 0) + 1;
-  }
+}
 
-  // 💀 Đếm miniBoss nếu là loại đó
-  if (z.type === "miniBoss") {
+// 💀 Đếm miniBoss nếu là loại đó
+if (z.type === "miniBoss") {
     zombieByLevel.miniBoss = (zombieByLevel.miniBoss || 0) + 1;
-  }
+}
 
-  // 💀 Đếm boss nếu là boss chính
-  if (z.isBoss) {
+// 💀 Đếm boss chính (boss thường)
+if (z.isBoss && !z.isBigBoss) {
     zombieByLevel.boss = (zombieByLevel.boss || 0) + 1;
-  }
+}
+
+// 💜 Đếm BigBoss riêng biệt
+if (z.isBigBoss) {
+    zombieByLevel.bigBoss = (zombieByLevel.bigBoss || 0) + 1;
+}
 
   // 🎁 Rơi vật phẩm tại vị trí zombie
   dropItem(z.x, z.y, z.isBoss, z.type === "miniBoss");
@@ -1411,7 +1410,7 @@ function showWarning(message, customStyle = {}) {
   container.appendChild(popup);
 
   /* Giới hạn tối đa N popup đồng thời */
-  const MAX = 5;
+  const MAX = 2;
   while (container.childElementCount > MAX) {
     container.firstElementChild.remove();
   }
@@ -1665,7 +1664,7 @@ function getZombieLevelByWave(wave) {
   }
   return table.length - 1;
 }
-
+// Khởi tạo Zombie
 function spawnZombie() {
   const z = getZombie();
   const level = getZombieLevelByWave(wave); // cấp từ 0–9
@@ -1675,6 +1674,7 @@ function spawnZombie() {
 } else {
   z.hp = level + 1;
 }
+  z.baseHp = z.hp; // 🔑 Ghi nhớ HP gốc để reset ban ngày
   z.level = level + 1; // cấp thật từ 1–10
 // 👣 Di chuyển ngẫu nhiên ban đầu
   z.state = "wandering";
@@ -1740,12 +1740,37 @@ function spawnBoss() {
   z.isBoss = true;
   // HP boss tăng theo wave và level player + random 1~100
   z.hp = 100 + wave * 2 + Math.floor(player.level / 2) + Math.floor(Math.random() * 100 + 1);
+  z.baseHp = z.hp; // 🔑 Ghi nhớ HP gốc để reset ban ngày
   z.type = "boss";
   z.level = 100; // level Boss
   z.color = bossColors[Math.floor(Math.random() * bossColors.length)]; // Màu boss
   z.active = true;
   zombies.push(z);
   zombieSpawnedCount++;
+}
+function spawnBigBoss() {
+    const z = getZombie();
+    z.active = true; // reset lại chắc chắn
+    z._killed = false;
+
+    do {
+        z.x = Math.random() * worldWidth;
+        z.y = Math.random() * worldHeight;
+    } while (distance(z, player) < 250); // tránh sinh gần player
+
+    z.radius = 40;
+    z.baseSpeed = 0.01 + Math.random() * 0.02;
+    z.speed = z.baseSpeed;
+    z.isBoss = true;
+    z.isBigBoss = true; // 🔑 Đánh dấu riêng bigBoss
+    z.hp = 10000 + wave * 5 + Math.floor(Math.random() * 200 + 50);
+    z.baseHp = z.hp;
+    z.type = "bigBoss";
+    z.level = 999;
+    z.color = "purple"; // Đổi màu để dễ phân biệt
+    z.active = true;
+    zombies.push(z);
+    zombieSpawnedCount++;
 }
 
 //🧠 7. Cập nhật UI – chỉ DOM
@@ -2003,11 +2028,27 @@ if (remaining <= 0) {
   wave++;
   pendingWave = wave;         // 🌊 lưu wave để hiển thị sau
   showUpgradePopup();         // 🎁 hiển thị nâng cấp trước
+  // Khi lên wave 5, reset thời gian BigBoss đếm từ 0
+    if (wave === 5) {
+        bigBossRespawnTimer = 0;
+        lastBigBossTimerUpdate = performance.now();
+    }
   lastWaveTime = Date.now();  // ⏱️ reset timer
   updateWaveUI();
 }
 }
+// Thời gian bigboss hồi sinh
+const existingBigBoss = zombies.find(z => z.active && z.isBigBoss);
+const bigBossRemain = Math.max(0, Math.ceil(bigBossRespawnInterval - bigBossRespawnTimer));
 
+const box = document.getElementById("bigBossRespawnDisplay");
+box.style.display = "block"; // Luôn hiển thị
+
+if (wave < 5) {
+    box.innerText = "BigBoss: --";
+} else {
+    box.innerText = existingBigBoss ? "BigBoss: living" : `BigBoss: ${bigBossRemain}s`;
+}
 // Xử lý kỹ năng Đao 🔪 tự tạo liên tục trong 30s
 if (swordActive) {
   if (Date.now() >= swordEndTime) {
@@ -2194,108 +2235,149 @@ if (petActive) {
 }
 
 updateBullets(); // gọi hàm đã viết sử dụng object pooling
-zombies.forEach((z, zi) => {
-// 👣 Cập nhật hướng di chuyển theo trạng thái
-// 🧠 AI hành vi zombie
-if (z.state === "wandering") {
-  if (Date.now() >= z.wanderTime) { // Kiểm tra thời gian lang thang
-    z.state = "chasing";
-    z.speed = z.baseSpeed;
-    z.nextStateCheck = Date.now() + 3000;
-  } else {
-    // 👣 Di chuyển hoặc đứng yên
-    if (z.wanderBehavior === "move") {
-      z.x += Math.cos(z.wanderAngle) * z.speed;
-      z.y += Math.sin(z.wanderAngle) * z.speed;
+zombies.forEach(z => {
+  // 🔄 Ban đêm buff +5 ~ +10 HP, ban ngày reset HP về gốc
+if (isNight()) {
+    if (!z.hpNightBuffed) {
+        z.hp += Math.floor(Math.random() * 46) + 5; // +5 ~ +10 HP
+        z.hpNightBuffed = true;
     }
-    // Nếu pause thì không làm gì (đứng yên)
-  }
-} else if (z.state === "chasing") {
-  if (Date.now() >= z.nextStateCheck) {
-    z.nextStateCheck = Date.now() + 3000;
+} else {
+    if (z.hpNightBuffed) {
+        z.hp = z.baseHp;
+        z.hpNightBuffed = false;
+    }
+}
+  // 👣 Cập nhật hướng di chuyển theo trạng thái
+  // 🧠 AI hành vi zombie
 
-// ❌ Boss không được chuyển sang wandering
-    if (!z.isBoss && Math.random() < 0.05) { // Tỷ lệ zombie chuyển sang wandering 5% - 0.05
-      z.state = "wandering";
-      z.wanderTime = Date.now() + 1500 + Math.random() * 8500; // Thời gian hành vi Zzz từ 1.5s - 10s
-      z.wanderAngle = Math.random() * Math.PI * 2;
-      z.speed = 0.15 + Math.random() * 0.05;
-      z.wanderBehavior = Math.random() < 0.2 ? "pause" : "move"; // 20% đứng
-      return;
-}
-}
-// 👊 Nếu vẫn chasing → đuổi theo player
-  const angle = Math.atan2(player.y - z.y, player.x - z.x);
-  z.x += Math.cos(angle) * z.speed;
-  z.y += Math.sin(angle) * z.speed;
-}
-// Zombie bắn trả
-// 🧠 Boss hoặc mini boss bắn 1 lần mỗi 10 giây
-if (z.isBoss || z.type === "miniBoss") {
-if (!z.lastShoot) z.lastShoot = 0;
-  const now = Date.now();
-if (now - z.lastShoot >= 8000) { // Boss bắn mỗi 8 giây
-  z.lastShoot = now; // 
-shootEnemyBullet(z.x, z.y, 0.8, 0.8); // 80% xác suất
-}
-}
-// 👾 Zombie thường chỉ bắn sau mỗi 60s và có 1% xác suất
-if (!z.isBoss && z.type !== "miniBoss") {
-  if (!z.lastShoot) z.lastShoot = 0;
-  const now = Date.now();
-  if (now - z.lastShoot >= 60000) { // Zombie thường bắn mỗi 60 giây
-    z.lastShoot = now;
-    shootEnemyBullet(z.x, z.y, 0.6 + Math.random() * 0.6, 0.001); // 0.1% xác suất
-  }
-}
-// 🧟 Xử lý va chạm với player
-if (distance(z, player) < z.radius + player.size) {
-// 🛡️ Nếu khiên đang hoạt động, zombie không được phép vào bên trong
-if (player.shieldActive) {
-  const shieldRadius = 48; // phải khớp đúng với bán kính hình tròn khiên đang vẽ
-  const repelDistance = shieldRadius + z.radius;
-  const dist = distance(z, player);
+  if (z.state === "wandering") {
+    if (Date.now() >= z.wanderTime) { // Kiểm tra thời gian lang thang
+      z.state = "chasing";
+      z.speed = z.baseSpeed;
+      z.nextStateCheck = Date.now() + 3000;
+    } else {
+      // 👣 Di chuyển hoặc đứng yên
+      if (z.wanderBehavior === "move") {
+        z.x += Math.cos(z.wanderAngle) * z.speed;
+        z.y += Math.sin(z.wanderAngle) * z.speed;
+      }
+      // Nếu pause thì không làm gì (đứng yên)
+    }
+  } else if (z.state === "chasing") {
+    if (Date.now() >= z.nextStateCheck) {
+      z.nextStateCheck = Date.now() + 3000;
 
-if (dist < repelDistance) {
-// Zombie chạm vào lớp ngoài khiên → đẩy ra ngay
-    const dx = z.x - player.x;
-    const dy = z.y - player.y;
-    const angle = Math.atan2(dy, dx);
-    const pushBack = (repelDistance - dist) + 20; // mạnh hơn để đẩy dứt khoát
-    z.x += Math.cos(angle) * pushBack;
-    z.y += Math.sin(angle) * pushBack;
-    return; // ❌ chặn toàn bộ xử lý tiếp theo, zombie không được chui vào
+      // ❌ Boss không được chuyển sang wandering
+      if (!z.isBoss) {
+        const pauseChance = isNight() ? 1 : 0.2; // 🌙 Đêm 100%, ngày 20%
+        z.state = "wandering";
+        z.wanderTime = Date.now() + 1500 + Math.random() * 8500; // Thời gian hành vi Zzz từ 1.5s - 10s
+        z.wanderAngle = Math.random() * Math.PI * 2;
+        z.speed = 0.15 + Math.random() * 0.05;
+        z.wanderBehavior = Math.random() < pauseChance ? "pause" : "move"; // 50% đêm, 20% ngày
+        return;
+      }
+    }
+    // 👊 Nếu vẫn chasing → đuổi theo player
+    const angle = Math.atan2(player.y - z.y, player.x - z.x);
+    z.x += Math.cos(angle) * z.speed;
+    z.y += Math.sin(angle) * z.speed;
   }
-}
 
-// 🧟 Xử lý va chạm thân player khi không có khiên bảo vệ
-const dist = distance(z, player);
-if (dist < z.radius + player.size) {
-  if (z.canHit) {
-    player.hearts--;
-    explosions.push(getExplosion(z.x, z.y));
-    z.canHit = false;
-    setTimeout(() => { z.canHit = true; }, 500);
-    if (player.hearts <= 0) {
-      gameOver = true;
-      document.getElementById("gameOverPanel").style.display = "flex";
+  // Zombie bắn trả
+  // 🧠 Boss hoặc mini boss bắn 1 lần mỗi 10 giây
+  if (z.isBoss || z.type === "miniBoss") {
+    if (!z.lastShoot) z.lastShoot = 0;
+    const now = Date.now();
+    if (now - z.lastShoot >= 8000) { // Boss bắn mỗi 8 giây
+      z.lastShoot = now;
+      shootEnemyBullet(z.x, z.y, 0.8, 0.8); // 80% xác suất
     }
   }
 
-// 👊 Zombie bị đẩy lùi khi va chạm player
-  const dx = z.x - player.x;
-  const dy = z.y - player.y;
-  const angle = Math.atan2(dy, dx);
-  const pushBack = (z.radius + player.size - dist) + 1;
-  z.x += Math.cos(angle) * pushBack;
-  z.y += Math.sin(angle) * pushBack;
+  // 👾 Zombie thường chỉ bắn sau mỗi 60s và có 1% xác suất
+  if (!z.isBoss && z.type !== "miniBoss") {
+    if (!z.lastShoot) z.lastShoot = 0;
+    const now = Date.now();
+    if (now - z.lastShoot >= 60000) { // Zombie thường bắn mỗi 60 giây
+      z.lastShoot = now;
+      shootEnemyBullet(z.x, z.y, 0.6 + Math.random() * 0.6, 0.001); // 0.1% xác suất
+    }
+  }
+
+  // 🧟 Xử lý va chạm với player
+  if (distance(z, player) < z.radius + player.size) {
+    // 🛡️ Nếu khiên đang hoạt động, zombie không được phép vào bên trong
+    if (player.shieldActive) {
+      const shieldRadius = 48;
+      const repelDistance = shieldRadius + z.radius;
+      const dist = distance(z, player);
+      if (dist < repelDistance) {
+        const dx = z.x - player.x;
+        const dy = z.y - player.y;
+        const angle = Math.atan2(dy, dx);
+        const pushBack = (repelDistance - dist) + 20;
+        z.x += Math.cos(angle) * pushBack;
+        z.y += Math.sin(angle) * pushBack;
+        return;
+      }
+    }
+
+    const dist = distance(z, player);
+    if (dist < z.radius + player.size) {
+      if (z.canHit) {
+        player.hearts--;
+        explosions.push(getExplosion(z.x, z.y));
+        z.canHit = false;
+        setTimeout(() => { z.canHit = true; }, 500);
+        if (player.hearts <= 0) {
+          gameOver = true;
+          document.getElementById("gameOverPanel").style.display = "flex";
+        }
+      }
+      const dx = z.x - player.x;
+      const dy = z.y - player.y;
+      const angle = Math.atan2(dy, dx);
+      const pushBack = (z.radius + player.size - dist) + 1;
+      z.x += Math.cos(angle) * pushBack;
+      z.y += Math.sin(angle) * pushBack;
+    }
+  }
+
+  // 🚫 Giới hạn zombie không vượt khỏi bản đồ
+  z.x = Math.max(wallThickness + z.radius, Math.min(worldWidth - wallThickness - z.radius, z.x));
+  z.y = Math.max(wallThickness + z.radius, Math.min(worldHeight - wallThickness - z.radius, z.y));
+});
+// BigBoss logic - Tạo bigboss và hồi sinh mỗi 60s
+// 🎯 BigBoss chỉ bắt đầu đếm từ wave 5 trở lên
+if (wave >= 5) {
+    // Kiểm tra xem hiện tại có BigBoss tồn tại không
+    const existingBigBoss = zombies.find(z => z.active && z.isBigBoss);
+
+    if (!existingBigBoss) {
+        // Nếu vừa mới vào wave 5, reset timer
+        if (wave === 5 && bigBossRespawnTimer === 0) {
+            bigBossRespawnTimer = 0;
+            lastBigBossTimerUpdate = performance.now();
+        }
+
+        // Đếm thời gian thực để hồi sinh
+        const now = performance.now();
+        const elapsed = (now - lastBigBossTimerUpdate) / 1000;
+        bigBossRespawnTimer += elapsed;
+        lastBigBossTimerUpdate = now;
+
+        if (bigBossRespawnTimer >= bigBossRespawnInterval) {
+            spawnBigBoss();
+            bigBossRespawnTimer = 0;
+        }
+    } else {
+        // Nếu BigBoss còn sống, reset timer đếm lại từ đầu
+        lastBigBossTimerUpdate = performance.now();
+        bigBossRespawnTimer = 0;
+    }
 }
-}
-// 🚫 Giới hạn zombie không vượt khỏi bản đồ
-z.x = Math.max(wallThickness + z.radius, Math.min(worldWidth - wallThickness - z.radius, z.x));
-z.y = Math.max(wallThickness + z.radius, Math.min(worldHeight - wallThickness - z.radius, z.y));
-}
-);
 // 🔥 Kỹ năng Lửa Cập nhật fireballs - kỹ năng lửa quay quanh player và gây sát thương
 fireballs = fireballs.filter(f => {
 // Cập nhật vị trí fireball quay quanh player
@@ -2372,23 +2454,7 @@ if (player.score >= requiredScore) {
   player.mana += 2;   // 💠 thưởng 2 mana khi lên cấp
   playerUpgrades.damageBoost += 0.5; // 💥 Tăng sát thương mỗi level
   showWarning("+0.5 💥", { top: "30%", left: "45%", transform: "translate(-50%, -50%)"});
-// Cập nhật đổi nền khi lên cấp
-let bg;
-const level = player.level; // 👈 thêm dòng này để tránh lỗi
-if (level <= 50) {
-// 🎨 Nền tĩnh viết sẵn cho level 1–50
-  bg = levelBackgrounds[level - 1];
-  canvas.style.background = bg;
-  canvas.style.backgroundBlendMode = "normal"; // reset blend nếu có
-}
-else
-{
-// Từ level 51 trở đi: dùng nền ngẫu nhiên từ danh sách
-  const index = level % levelBackgrounds.length;
-  bg = levelBackgrounds[index];
-  canvas.style.background = bg;
-  canvas.style.backgroundBlendMode = "normal";
-}
+
 // 🪄 Hiển thị popup level
   const popup = document.getElementById("levelUpPopup");
   popup.style.animation = "none"; // reset nếu đã có hiệu ứng trước đó
@@ -2684,7 +2750,10 @@ hole.y += hole.dy;
 // 🚫 Giới hạn trong bản đồ
 hole.x = Math.max(wallThickness, Math.min(worldWidth - wallThickness, hole.x));
 hole.y = Math.max(wallThickness, Math.min(worldHeight - wallThickness, hole.y));
-  
+  // —— Spawn bụi bị hút —— //
+  if (hole.tick % 5 === 0) {               // 60 fps → 12 hạt/giây
+  createSuctionDust(hole.x, hole.y, hole.radius + 60);
+}
   return true;
 });
 // 🎯 Clone tự tìm zombie gần và bắn
@@ -2815,9 +2884,8 @@ for (let i = 0; i < 2; i++) {
 for (let i = 0; i < 2; i++) {
     createBloodOrbParticleOnBeam(o);
 }
-
-        }
-    });
+}
+});
 }
 updateParticles();
 
@@ -2897,22 +2965,41 @@ activePlanes.forEach(plane => {
   // Draw zombies
 for (let z of zombies) {
   if (!z.active) continue;
-  if (z.isBoss || z.type === "miniBoss") {
-// ⭕ chấm tròn cam, bán kính 3 px – đúng cỡ player
-  miniCtx.fillStyle = "orange";
-  miniCtx.beginPath();
-  miniCtx.arc(z.x * scaleX, z.y * scaleY, 2.5, 0, Math.PI * 2);
-  miniCtx.fill();
-} else {
-// ⬛ zombie thường giữ nguyên vuông đỏ 2 px
-  miniCtx.fillStyle = "red";
-  miniCtx.fillRect(z.x * scaleX - 1, z.y * scaleY - 1, 2, 2);
-}
+
+  const mapX = (z.x / worldWidth) * miniMapCanvas.width;
+  const mapY = (z.y / worldHeight) * miniMapCanvas.height;
+
+  if (z.isBigBoss) {
+    // 💚 BigBoss – to nhất, màu rõ ràng khác hẳn
+    miniCtx.fillStyle = "purple";
+    miniCtx.beginPath();
+    miniCtx.arc(mapX, mapY, 3, 0, Math.PI * 2);
+    miniCtx.fill();
+  } 
+  else if (z.isBoss) {
+    // 🔴 Boss thường – màu đỏ hoặc cam, tuỳ bạn
+    miniCtx.fillStyle = "orange";
+    miniCtx.beginPath();
+    miniCtx.arc(mapX, mapY, 2, 0, Math.PI * 2);
+    miniCtx.fill();
+  } 
+  else if (z.type === "miniBoss") {
+    // 🟠 MiniBoss – khác boss thường chút
+    miniCtx.fillStyle = "gold";
+    miniCtx.beginPath();
+    miniCtx.arc(mapX, mapY, 1.5, 0, Math.PI * 2);
+    miniCtx.fill();
+  } 
+  else {
+    // 🔲 Zombie thường – vuông nhỏ
+    miniCtx.fillStyle = "red";
+    miniCtx.fillRect(mapX - 1, mapY - 1, 2, 2);
+  }
 }
   // Draw player
   miniCtx.fillStyle = "#00ccff";  // Xanh dương đồng bộ tên
   miniCtx.beginPath();
-  miniCtx.arc(player.x * scaleX, player.y * scaleY, 2.5, 0, Math.PI * 2);
+  miniCtx.arc(player.x * scaleX, player.y * scaleY, 2, 0, Math.PI * 2);
   miniCtx.fill();
   /* — chấm pet Thỏ màu hồng — */
 if (petRabbit && petActive) {
@@ -3035,20 +3122,33 @@ function createBloodOrbParticleOnBeam(orb) {
 
 // Tạo 1 hạt nhỏ bay ngược vào quả cầu mỗi khi hút máu
 function createBloodOrbParticle(orb) {
-    const angle = Math.random() * Math.PI * 2;
-    const radius = 40 + Math.random() * 20;
-    const speed = 0.5 + Math.random() * 0.5;
+  createSuctionDust(orb.x, orb.y, 40, "rgba(255,0,0,0.6)", true);
+}
+/**
+ * Sinh 1 hạt bụi bay vào (cx, cy)
+ * @param {number} cx, cy   – toạ độ tâm cần hút
+ * @param {number} spread   – khoảng đặt hạt (mặc định 250-300 px)
+ * @param {string} color    – màu/độ mờ hạt
+ * @param {boolean} fast    – tan nhanh (dùng cho tia máu)
+ */
+function createSuctionDust(cx, cy, spread = 250,
+                           color = "rgba(200,200,200,0.5)",
+                           fast = false) {
+  const a      = Math.random() * Math.PI * 2;
+  const r      = spread + Math.random() * 50;
+  const px     = cx + Math.cos(a) * r;
+  const py     = cy + Math.sin(a) * r;
+  const speed  = 0.02;
 
-    particles.push({
-        x: orb.x + Math.cos(angle) * radius,
-        y: orb.y + Math.sin(angle) * radius,
-        vx: (orb.x - (orb.x + Math.cos(angle) * radius)) * speed * 0.02,
-        vy: (orb.y - (orb.y + Math.sin(angle) * radius)) * speed * 0.02,
-        alpha: 1,
-        size: 1 + Math.random() * 1,
-        color: 'rgba(255, 0, 0, 0.6)',
-        fastFade: true // Đánh dấu hạt tan nhanh
-    });
+  particles.push({
+    x : px,          y : py,
+    vx: (cx - px) * speed,
+    vy: (cy - py) * speed,
+    size  : 1 + Math.random() * 2,
+    alpha : 1,
+    color ,
+    fastFade: fast
+  });
 }
 // Update vị trí hạt, giảm dần alpha để biến mất
 function updateParticles() {
@@ -3075,10 +3175,438 @@ function drawParticles(ctx) {
         ctx.globalAlpha = 1;
     });
 }
+function updateDayNight() {
+    const now = Date.now();
+    const deltaTime = (now - lastUpdateTime) / 1000;
+    lastUpdateTime = now;
+
+    dayTime += deltaTime / dayDuration;
+    if (dayTime >= 1) {
+        dayTime -= 1; // Reset về 0 liên tục
+    }
+    // Lưu lại để chỗ khác dùng
+    globalDeltaTime = deltaTime;
+}
+
+function drawBackgroundByTime(ctx) {
+    const w = canvas.width;
+    const h = canvas.height;
+
+    // 🕒 Tính giờ 0 - 23
+    const hour = Math.floor(dayTime * 24) % 24;
+
+    // 🌗 Xác định độ tối / sáng theo thực tế
+    let darkness = 0;
+
+    if (hour >= 0 && hour < 4) {
+        darkness = 0.6;
+    } else if (hour >= 4 && hour < 6) {
+        darkness = (6 - hour) / 2 * 0.6; // từ 0.6 -> 0
+    } else if (hour >= 6 && hour < 11) {
+        darkness = 0;
+    } else if (hour >= 11 && hour < 13) {
+        darkness = -0.2; // sáng hơn bình thường
+    } else if (hour >= 13 && hour < 17) {
+        darkness = 0;
+    } else if (hour >= 17 && hour < 19) {
+        darkness = (hour - 17) / 2 * 0.4; // từ 0 -> 0.4
+    } else if (hour >= 19 && hour <= 23) {
+        darkness = 0.6;
+    }
+
+    // 🌓 Phủ tối hoặc làm sáng hơn
+    if (darkness > 0) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${darkness})`;
+        ctx.fillRect(0, 0, w, h);
+    } else if (darkness < 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${-darkness})`;
+        ctx.fillRect(0, 0, w, h);
+    }
+
+    // ☀️ / 🌙 Vẽ biểu tượng báo ngày / đêm
+    const iconX = 30;
+    const iconY = 100;
+
+    if (hour >= 6 && hour < 18) {
+        ctx.beginPath();
+        ctx.arc(iconX, iconY, 14, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFD966';
+        ctx.fill();
+        ctx.strokeStyle = '#CC9900';
+        ctx.stroke();
+    } else {
+        ctx.beginPath();
+        ctx.arc(iconX, iconY, 12, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(200, 200, 255, 0.8)`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(iconX - 4, iconY - 2, 10, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0,0,0,0.6)`;
+        ctx.fill();
+    }
+
+    // 🕒 Số giờ 0-23
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${hour}`, iconX + 20, iconY);
+}
+const balloonColors = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#c084fc'];
+function randomizeBackground() {
+    backgroundStars = [];
+    backgroundBirds = [];
+    backgroundTrees = [];
+    backgroundClouds = [];
+    backgroundPlanes = [];
+    backgroundMushrooms = [];
+    backgroundRocks = [];
+    backgroundBalloons = [];
+    backgroundSeeds = [];
+    backgroundBigStars = [];
+
+const bigStarCount = isNight() ? 10 : 3;
+for (let i = 0; i < bigStarCount; i++) {
+    backgroundBigStars.push([
+        Math.random() * worldWidth,
+        Math.random() * (worldHeight / 2)
+    ]);
+}
+    // ⭐ Ngôi sao nhỏ, trải dài nửa trên map
+const starCount = isNight() ? 300 : 50; // Ban đêm nhiều hơn, ban ngày ít hơn
+for (let i = 0; i < starCount; i++) {
+    backgroundStars.push([
+        Math.random() * worldWidth,
+        Math.random() * (worldHeight / 2)
+    ]);
+}
+    // 🕊️ Chim, bay ở cao trung bình
+    for (let i = 0; i < 15; i++) {
+        backgroundBirds.push([
+            Math.random() * worldWidth,
+            50 + Math.random() * 100
+        ]);
+    }
+
+    // 🌳 Cây phía xa dưới mặt đất
+    for (let i = 0; i < 50; i++) {
+        backgroundTrees.push([
+            Math.random() * worldWidth,
+            worldHeight - 150 + Math.random() * 20
+        ]);
+    }
+
+    // ☁️ Mây đơn giản phía trên cây
+for (let i = 0; i < 5; i++) {
+    backgroundClouds.push({
+        x: Math.random() * worldWidth,
+        y: worldHeight - 250 - Math.random() * 200,
+        size: 0.5 + Math.random() * 1.5,
+        speed: 0.05 + Math.random() * 0.1,
+        isDark: Math.random() < 0.2 // 20% là mây xám
+    });
+}
+    // ✈️ 🛩️Máy bay đơn giản phía trên mây
+const planeIcons = ['✈️', '🛩️', '🚀'];
+// Nhóm 1: Dọc rìa trái world map
+for (let i = 0; i < 3; i++) {
+    backgroundPlanes.push({
+        x: -200 - Math.random() * 200,  // rìa trái ngoài map
+        y: worldHeight / 2 + Math.random() * (worldHeight / 2), // giữa xuống dưới
+        vx: 0.5 + Math.random() * 0.3,
+        vy: -0.3 - Math.random() * 0.2,
+        size: 0.8 + Math.random() * 1.5,
+        opacity: 0.4 + Math.random() * 0.5,
+        icon: planeIcons[Math.floor(Math.random() * planeIcons.length)]
+    });
+}
+// Nhóm 2: Trải dài phía dưới toàn bản đồ
+for (let i = 0; i < 3; i++) {
+    backgroundPlanes.push({
+        x: Math.random() * worldWidth,
+        y: worldHeight - 100 - Math.random() * 100,
+        vx: 0.5 + Math.random() * 0.3,
+        vy: -0.3 - Math.random() * 0.2,
+        size: 0.8 + Math.random() * 1.5,
+        opacity: 0.4 + Math.random() * 0.5,
+        icon: planeIcons[Math.floor(Math.random() * planeIcons.length)]
+    });
+}
+    // 🍄 Nấm dưới đất
+    for (let i = 0; i < 30; i++) {
+        backgroundMushrooms.push([
+            Math.random() * worldWidth,
+            worldHeight - 70 + Math.random() * 10
+        ]);
+    }
+
+    // 🪨 Đá nhỏ dưới đất
+    for (let i = 0; i < 30; i++) {
+        backgroundRocks.push([
+            Math.random() * worldWidth,
+            worldHeight - 70 + Math.random() * 10
+        ]);
+    }
+
+    // 🎈 Bóng bay màu ngẫu nhiên giữa map
+for (let i = 0; i < 10; i++) {
+    backgroundBalloons.push({
+        x: Math.random() * worldWidth,
+        y: worldHeight - 300 - Math.random() * 100,
+        vx: -0.05 + Math.random() * 0.1, // bay nhẹ trái/phải
+        speed: 0.15 + Math.random() * 0.1, // bay lên chậm
+        color: balloonColors[Math.floor(Math.random() * balloonColors.length)]
+    });
+}
+    // 🌼 Hoa bồ công anh xuất hiện thấp, bay lên cao
+for (let i = 0; i < 35; i++) {
+    backgroundSeeds.push({
+        x: Math.random() * worldWidth,
+        y: worldHeight - 300 - Math.random() * 100,
+        vx: -0.1 + Math.random() * 0.2, // ngẫu nhiên từ -0.1 (trái) -> +0.1 (phải)
+        speed: 0.02 + Math.random() * 0.05
+    });
+}
+}
+function drawCuteCloud(ctx, x, y, scale = 1, isDark = false) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    const gradient = ctx.createLinearGradient(0, -20, 0, 20);
+    if (isDark) {
+        gradient.addColorStop(0, 'rgba(150, 150, 150, 0.5)');
+        gradient.addColorStop(1, 'rgba(100, 100, 100, 0.4)');
+    } else {
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+        gradient.addColorStop(1, 'rgba(230, 230, 230, 0.7)');
+    }
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(-30, 0, 20, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.arc(0, -20, 35, Math.PI, 0);
+    ctx.arc(30, 0, 20, Math.PI * 1.5, Math.PI * 0.5);
+    ctx.closePath();
+    ctx.shadowColor = 'rgba(0,0,0,0.1)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    ctx.fill();
+    ctx.restore();
+}
+if (prevIsNight !== isNight()) {
+    randomizeBackground();
+    prevIsNight = isNight();
+}
+
+function isNight() {
+    const hour = Math.floor(dayTime * 24) % 24;
+    return hour >= 19 || hour < 6;
+}
+// Hình nền
+function drawBackground() {
+    // ===== BẦU TRỜI =====
+    const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    skyGradient.addColorStop(0, '#0f172a');
+    skyGradient.addColorStop(0.6, '#1e3a8a');
+    skyGradient.addColorStop(1, '#60a5fa');
+    ctx.fillStyle = skyGradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+// ===== SAO NHỎ =====
+backgroundStars.forEach(([x, y], index) => {
+    const flicker = (Math.sin(performance.now() / 1000 + index) + 1) / 2; // 0 ~ 1 chậm, nhấp nháy nhẹ
+    const alpha = isNight() ? 0.5 + flicker * 0.5 : 0.1; // Đêm sáng 0.5-1, ngày mờ nhẹ
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.fillRect(x - camera.x, y - camera.y, 1, 1);
+});
+
+// ===== SAO LỚN =====
+backgroundBigStars.forEach(([x, y], index) => {
+    const flicker = (Math.sin(performance.now() / 1500 + index) + 1) / 2; // chậm hơn sao nhỏ
+    const alpha = isNight() ? 0.7 + flicker * 0.3 : 0.1;
+    ctx.fillStyle = `rgba(255, 214, 64, ${alpha})`; // Màu vàng nhạt giống sao thật
+
+    ctx.fillRect(x - 2 - camera.x, y - camera.y, 4, 1);
+    ctx.fillRect(x - camera.x, y - 2 - camera.y, 1, 4);
+});
+
+    // ===== CHIM =====
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    backgroundBirds.forEach(([x, y]) => {
+        ctx.moveTo(x - camera.x, y - camera.y);
+        ctx.lineTo(x + 4 - camera.x, y - 3 - camera.y);
+        ctx.lineTo(x + 8 - camera.x, y - camera.y);
+    });
+    ctx.stroke();
+
+    // ===== CÂY XA =====
+    ctx.fillStyle = '#14532d';
+    backgroundTrees.forEach(([x, y]) => {
+        ctx.fillRect(x - camera.x, y - camera.y, 4, 40);
+        ctx.beginPath();
+        ctx.arc(x + 2 - camera.x, y - 10 - camera.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // ===== CÂY LỚN =====
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(120 - camera.x, worldHeight - 180 - camera.y, 10, 100);
+    ctx.beginPath();
+    ctx.arc(125 - camera.x, worldHeight - 180 - camera.y, 30, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+        let x = 160 + i * 20;
+        ctx.fillRect(x - camera.x, worldHeight - 130 - camera.y, 5, 50);
+        ctx.beginPath();
+        ctx.arc(x + 2.5 - camera.x, worldHeight - 130 - camera.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // ===== MÂY CUTE =====
+backgroundClouds.forEach((cloud) => {
+    cloud.x += cloud.speed;
+    if (cloud.x - camera.x > canvas.width + 150) {
+        cloud.x = camera.x - 200;
+    }
+    drawCuteCloud(ctx, cloud.x - camera.x, cloud.y - camera.y, cloud.size, cloud.isDark);
+});
+    // ===== MÁY BAY =====
+backgroundPlanes.forEach(plane => {
+    plane.x += plane.vx;
+    plane.y += plane.vy;
+
+    if (plane.x > worldWidth + 300 || plane.y < camera.y - 300) {
+        if (Math.random() < 0.5) {
+            // Reset kiểu dọc rìa trái
+            plane.x = -200 - Math.random() * 200;
+            plane.y = worldHeight / 2 + Math.random() * (worldHeight / 2);
+        } else {
+            // Reset kiểu dưới map trải ngang
+            plane.x = Math.random() * worldWidth;
+            plane.y = worldHeight - 100 - Math.random() * 100;
+        }
+        plane.vx = 0.5 + Math.random() * 0.3;
+        plane.vy = -0.3 - Math.random() * 0.2;
+    }
+
+    const posX = plane.x - camera.x;
+    const posY = plane.y - camera.y;
+
+    ctx.save();
+    ctx.globalAlpha = plane.opacity;
+    ctx.font = `${18 * plane.size}px Arial`;
+    ctx.fillText(plane.icon, posX, posY);
+    ctx.restore();
+});
+    // ===== CỎ =====
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(0 - camera.x, worldHeight - 80 - camera.y);
+    for (let i = 0; i <= worldWidth; i += 30) {
+        ctx.lineTo(i + 15 - camera.x, worldHeight - 100 + (i % 60 ? -10 : 10) - camera.y);
+    }
+    ctx.lineTo(worldWidth - camera.x, worldHeight - 80 - camera.y);
+    ctx.lineTo(worldWidth - camera.x, worldHeight - camera.y);
+    ctx.lineTo(0 - camera.x, worldHeight - camera.y);
+    ctx.closePath();
+    ctx.fill();
+
+    // ===== ĐẤT =====
+    ctx.fillStyle = '#fbd38d';
+    ctx.fillRect(0 - camera.x, worldHeight - 80 - camera.y, worldWidth, 40);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(0 - camera.x, worldHeight - 40 - camera.y, worldWidth, 4);
+
+    // ===== NẤM =====
+    backgroundMushrooms.forEach(([x, y]) => {
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.arc(x - camera.x, y - camera.y, 4, 0, Math.PI);
+        ctx.fill();
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(x - 1 - camera.x, y - camera.y, 2, 5);
+    });
+
+    // ===== ĐÁ =====
+    ctx.fillStyle = '#444';
+    backgroundRocks.forEach(([x, y]) => {
+        ctx.beginPath();
+        ctx.ellipse(x - camera.x, y - camera.y, 3, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // ===== BÓNG BAY =====
+backgroundBalloons.forEach(balloon => {
+    balloon.x += balloon.vx;
+    balloon.y -= balloon.speed;
+
+    // Khi bay quá cao so với camera thì reset về dưới thấp
+    if (balloon.y < camera.y + 100) {
+        balloon.x = Math.random() * worldWidth;
+        balloon.y = worldHeight - 300 - Math.random() * 100;
+        balloon.vx = -0.05 + Math.random() * 0.1;
+        balloon.speed = 0.15 + Math.random() * 0.1;
+    }
+
+    // Vẽ dây nhỏ
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(balloon.x - camera.x, balloon.y + 20 - camera.y);
+    ctx.lineTo(balloon.x - camera.x, balloon.y + 30 - camera.y);
+    ctx.stroke();
+
+    // Vẽ bóng bay
+    ctx.fillStyle = balloon.color;
+    ctx.beginPath();
+    ctx.ellipse(balloon.x - camera.x, balloon.y - camera.y, 10, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hiệu ứng sáng nhẹ
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(balloon.x - 4 - camera.x, balloon.y - 6 - camera.y, 2, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+});
+    // ===== HOA BỒ CÔNG ANH =====
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 0.5;
+    backgroundSeeds.forEach((seed) => {
+        seed.x += seed.vx;
+        seed.y -= seed.speed;
+
+        if (seed.y < camera.y + 100) {
+            seed.x = Math.random() * worldWidth;
+            seed.y = worldHeight - 300 - Math.random() * 100;
+            seed.vx = -0.1 + Math.random() * 0.2;
+            seed.speed = 0.02 + Math.random() * 0.05;
+        }
+
+        let posX = seed.x - camera.x;
+        let posY = seed.y - camera.y;
+
+        ctx.beginPath();
+        ctx.moveTo(posX, posY);
+        ctx.lineTo(posX, posY + 6);
+        ctx.stroke();
+
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+            let angle = (Math.PI * 2 / 8) * i;
+            let endX = posX + Math.cos(angle) * 4;
+            let endY = posY + Math.sin(angle) * 2;
+            ctx.moveTo(posX, posY);
+            ctx.lineTo(endX, endY);
+        }
+        ctx.stroke();
+    });
+}
 
 //🎨 9. Vẽ khung hình (draw canvas)
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  updateDayNight();
+  drawBackground();
+  drawBackgroundByTime(ctx);
   ctx.save();
   ctx.translate(-camera.x, -camera.y); // dịch toàn bộ hệ tọa độ theo camera
 
@@ -3264,9 +3792,15 @@ let behaviorIcon = null;
 // Boss sẽ không có icon trạng thái
 if (!z.isBoss && z.state === "chasing" && z.showStatusIcon) {
   behaviorIcon = "😡";
-} else if (!z.isBoss && z.type !== "miniBoss" && z.state === "wandering" && z.showStatusIcon) {
-  const stateIcon = z.wanderBehavior === "pause" ? "💤" : "😖";
-  behaviorIcon = stateIcon;
+} else if (!z.isBoss && z.type !== "miniBoss" && z.state === "wandering") {
+  const isSleeping = z.wanderBehavior === "pause";
+
+  // 💤 Đang lang thang & đứng im
+  if (isSleeping && isNight()) {
+    behaviorIcon = "💤"; // 💯 luôn hiển thị khi ban đêm
+  } else if (z.showStatusIcon) {
+    behaviorIcon = isSleeping ? "💤" : "😖"; // Ngày thường theo 30%
+  }
 }
 
 if (behaviorIcon) {
@@ -3274,9 +3808,9 @@ if (behaviorIcon) {
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = "#fff";
-  ctx.fillText(behaviorIcon, z.x + z.radius * 0.6, z.y - z.radius * 1.2); // Vị trí hiển thị icon
+  ctx.fillText(behaviorIcon, z.x + z.radius * 0.6, z.y - z.radius * 1.2);
 }
-  ctx.restore();
+ctx.restore();
 
   // 💬 Biểu cảm (chỉ zombie thường mới có)
   if (!z.isBoss && z.iconToDraw) {
@@ -3937,15 +4471,17 @@ if (fpsText !== lastFpsText) {
   frame++;
   
 if (frame % 30 === 0 && gameStarted) {
-// Giới hạn zombie tối đa là 200 - Số lượng zombie hiện tại
-if (zombies.length < 200) {
-    const spawnCount = Math.min(1, 200 - zombies.length);
+// Giới hạn zombie tối đa là 300 - Số lượng zombie hiện tại
+if (zombies.length < 300) {
+    const spawnCount = Math.min(1, 300 - zombies.length);
     for (let i = 0; i < spawnCount; i++) {
     spawnZombie();
 }
 }
 }
-    requestAnimationFrame(loop);
+updateDayNight();
+
+requestAnimationFrame(loop);
 }
 
 // ▶️ Khởi chạy ban đầu
@@ -3955,6 +4491,7 @@ loop();
 //🧼 11. Các đoạn khởi tạo UI sau canvas
 // Hàm bắt đầu game
 function startGame() {
+  randomizeBackground();
   // Hiển thị tổng điểm
   document.getElementById("highScoreDisplay").innerText = `🏆 Kỷ lục: ${localStorage.getItem('highScore') || 0}`;
   const nameInput = document.getElementById("playerNameInput");
@@ -3966,9 +4503,9 @@ function startGame() {
   pendingWave = wave;        // 🌊 Wave sẽ hiển thị sau khi nâng cấp xong
 //Test
 // 🚀 Tăng nhanh để test wave 20+
-/* wave = 1;
+ wave = 5;
   player.level = 1;
-  player.score = 3000; // Đảm bảo đủ điểm để không bị tụt cấp */
+  player.score = 3000; // Đảm bảo đủ điểm để không bị tụt cấp 
 //Test
 }
 
@@ -4284,7 +4821,8 @@ const MAX_LV = {                         // giới hạn số-lượng
   missile    : 5,                        // tên lửa F18
   lightning  : 5,                        // tia sét diện rộng
   satellite  : 2,                        // vệ tinh laze
-  blackhole  : 2                         // Hố đen
+  blackhole  : 2,                        // Hố đen
+  bloodorb   : 2
 };
 
 /* tên ngắn → regex nhận diện chuỗi nâng cấp */
@@ -4293,7 +4831,8 @@ const UP_RX = {
   missile   : /\+1 tên lửa/i,
   lightning : /\+1 tia sét/i,
   satellite : /\+1 vệ tinh/i,
-  blackhole : /\+1 hố đen/i
+  blackhole : /\+1 hố đen/i,
+  bloodorb  : /\+1 quả cầu/i
 };
 
 /* ========= TRỢ GIÚP ========= */
@@ -4396,8 +4935,9 @@ const skillText = Object.entries(skillStats)
 // 💀 Thống kê Mini Boss & Boss ở cuối
   const miniBossLine = `<div>💀 Mini Boss: ${zombieByLevel.miniBoss || 0}</div>`;
   const bossLine = `<div>💀 Boss: ${zombieByLevel.boss || 0}</div>`;
+  const bigBossLine = `<div>💀 BigBoss: ${zombieByLevel.bigBoss || 0}</div>`;
   document.getElementById("stat-breakdown").innerHTML =
-  breakdown + miniBossLine + bossLine;
+  breakdown + miniBossLine + bossLine + bigBossLine;
 }
 const activeSkills = [];
 
@@ -4474,7 +5014,7 @@ const skillsData = [
     icon: "🐸",
     manaCost: 5,
     duration: 6000,
-    description: "Giả dạng zombie, zombie sẽ bỏ theo dõi."
+    description: "Giả dạng thành ếch, zombie sẽ bỏ đi không tấn công trong 5s."
   },
   {
     name: "Boom hạt nhân",
@@ -4779,7 +5319,7 @@ function activateTwinMissiles(skill) {
   const createMissilePair = () => {
   const targets = zombies.filter(z => z.active);
 if (targets.length === 0) return;
-  const missileCount = Math.min(0 + (skill.level || 5), 5); // Tối đa 5 tên lửa
+  const missileCount = Math.min(0 + (skill.level || 1), 5); // Tối đa 5 tên lửa
 for (let i = 0; i < missileCount; i++) {
       const angleOffset = Math.random() * Math.PI * 2;
       const radius = 40;
@@ -5084,6 +5624,7 @@ holePositions.forEach(pos => {
     duration: skill.duration,     // Thời gian tồn tại
     pullSpeed: 3.5,               // Lực hút mỗi frame
     tick: 0,                      // Đếm frame
+    dustTimer: 0, 
     endTime: Date.now() + skill.duration, // Thời điểm kết thúc
 
     // ➕ Thêm hướng di chuyển cực chậm
@@ -5153,19 +5694,10 @@ function activateNuclearBomb(skill) {
         if (bomb.exploded && !bomb.shockwave) return;
         // 💨 Khi bom chạm đất – tạo hạt bụi bay vào tâm bom
         if (bomb.landed && !bomb.exploded) {
-            for (let i = 0; i < 2; i++) {
-                particles.push({
-                    x: bomb.x + (Math.random() - 0.5) * 300,
-                    y: bomb.y + (Math.random() - 0.5) * 300,
-                    vx: (bomb.x - (bomb.x + (Math.random() - 0.5) * 300)) * 0.02,
-                    vy: (bomb.y - (bomb.y + (Math.random() - 0.5) * 300)) * 0.02,
-                    size: Math.random() * 2 + 1,
-                    color: "rgba(200,200,200,0.5)",
-                    alpha: 1
-                });
-            }
+        for (let i = 0; i < 2; i++) {
+        createSuctionDust(bomb.x, bomb.y, 0.6); // Tốc độ tan nhanh chậm
         }
-
+        }
         // Bom rơi xuống
         if (!bomb.landed) {
             bomb.y += bomb.vy;
@@ -5332,7 +5864,6 @@ function hideInfo() {
   </div>
   <div id="stat-moveSpeed">👟 Tốc độ chạy: - </div>
   <div id="stat-moveSpeed1">👟 test 1: - </div>
-  <div id="stat-moveSpeed2">👟 test 2: - </div>
   <div id="stat-damage">💥 Sát thương: - </div>
   <div id="stat-fireRate">🔫 Hướng bắn: - </div>
   <div id="stat-speed">💨 Tốc độ: - </div>
