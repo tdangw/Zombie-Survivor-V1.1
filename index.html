@@ -1758,8 +1758,8 @@ function spawnBigBoss() {
         z.y = Math.random() * worldHeight;
     } while (distance(z, player) < 250); // tránh sinh gần player
 
-    z.radius = 40;
-    z.baseSpeed = 0.01 + Math.random() * 0.02;
+    z.radius = 120; // Kích thước bigboss
+    z.baseSpeed = 0.01 + Math.random() * 0.2;
     z.speed = z.baseSpeed;
     z.isBoss = true;
     z.isBigBoss = true; // 🔑 Đánh dấu riêng bigBoss
@@ -2446,7 +2446,7 @@ items.forEach(it => {
 });
 
 items = items.filter(it => it.active);
-const requiredScore = player.level * 300; // Tăng level #Tăng cấp
+const requiredScore = player.level * 3; // Tăng level #Tăng cấp
 if (player.score >= requiredScore) {
   player.level++;
   player.hearts += 1 + (UPGRADE_TIERS.hpBoost[playerUpgrades.hpBoost] || 0);
@@ -3734,10 +3734,219 @@ enemyBullets.forEach(b => {
   ctx.fillStyle = "red";
   ctx.fill();
 });
+// Vẽ bigboss
+function drawBigBoss(ctx, x, y, radius, hp) {
+    ctx.save();
+    ctx.translate(x, y);
 
+    // Ánh sáng nền
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 20, 0, Math.PI * 2);
+    ctx.fillStyle = "#150d25";
+    ctx.shadowColor = "#a445f5";
+    ctx.shadowBlur = 50;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Tay trái
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.55, -radius * 0.1);
+    ctx.quadraticCurveTo(-radius, 0, -radius * 0.9, radius * 0.3);
+    ctx.quadraticCurveTo(-radius * 0.8, radius * 0.1, -radius * 0.5, 0);
+    ctx.closePath();
+    ctx.fillStyle = "#4e2d6d";
+    ctx.fill();
+
+    // Tay phải
+    ctx.beginPath();
+    ctx.moveTo(radius * 0.55, -radius * 0.1);
+    ctx.quadraticCurveTo(radius, 0, radius * 0.9, radius * 0.3);
+    ctx.quadraticCurveTo(radius * 0.8, radius * 0.1, radius * 0.5, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Chân trái (dài hơn)
+    ctx.beginPath();
+    ctx.moveTo(-20, radius * 0.4);
+    ctx.lineTo(-30, radius * 0.8);
+    ctx.lineTo(-10, radius * 0.8);
+    ctx.lineTo(0, radius * 0.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Chân phải (dài hơn)
+    ctx.beginPath();
+    ctx.moveTo(20, radius * 0.4);
+    ctx.lineTo(30, radius * 0.8);
+    ctx.lineTo(10, radius * 0.8);
+    ctx.lineTo(0, radius * 0.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cơ thể
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.6, -radius * 0.1);
+    ctx.bezierCurveTo(-radius * 0.75, radius * 0.3, -30, radius * 0.6, 0, radius * 0.5);
+    ctx.bezierCurveTo(30, radius * 0.6, radius * 0.75, radius * 0.3, radius * 0.6, -radius * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = "#4e2d6d";
+    ctx.fill();
+
+    // Bụng rách
+    ctx.beginPath();
+    ctx.moveTo(-15, 20);
+    ctx.lineTo(0, 30);
+    ctx.lineTo(15, 20);
+    ctx.lineTo(0, 40);
+    ctx.closePath();
+    ctx.fillStyle = "#8b1f1f";
+    ctx.fill();
+
+    // Đầu
+    ctx.beginPath();
+    ctx.ellipse(0, -radius * 0.35, 45, 60, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#6f3c9c";
+    ctx.fill();
+    ctx.strokeStyle = "#26142e";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Mắt đỏ glow
+    function eye(x, y) {
+        ctx.beginPath();
+        ctx.arc(x, y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff3333";
+        ctx.shadowColor = "#ff0000";
+        ctx.shadowBlur = 20;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+    eye(-18, -radius * 0.4);
+    eye(18, -radius * 0.4);
+
+    // Lông mày
+    ctx.strokeStyle = "#2e163a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-28, -radius * 0.47);
+    ctx.lineTo(-8, -radius * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(28, -radius * 0.47);
+    ctx.lineTo(8, -radius * 0.5);
+    ctx.stroke();
+
+    // Tóc
+    ctx.beginPath();
+    ctx.arc(0, -radius * 0.6, 30, Math.PI, 0);
+    ctx.fillStyle = "#1e0f2a";
+    ctx.fill();
+
+    // Mũi
+    ctx.beginPath();
+    ctx.moveTo(-5, -radius * 0.2);
+    ctx.lineTo(0, -radius * 0.15);
+    ctx.lineTo(5, -radius * 0.2);
+    ctx.fillStyle = "#3a1f4d";
+    ctx.fill();
+
+    // Miệng đen + răng nanh đen
+    ctx.beginPath();
+    ctx.moveTo(-18, -radius * 0.1);
+    ctx.quadraticCurveTo(0, 0, 18, -radius * 0.1);
+    ctx.quadraticCurveTo(0, 10, -18, -radius * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = "#120000";
+    ctx.fill();
+
+    // Răng nanh đen nhỏ
+    ctx.fillStyle = "#120000";
+    function fang(x, y, h, flip = 1) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 3 * flip, y + h);
+        ctx.lineTo(x - 3 * flip, y + h);
+        ctx.closePath();
+        ctx.fill();
+    }
+    fang(-8, -radius * 0.1 + 5, 6);
+    fang(8, -radius * 0.1 + 5, 6);
+
+    // Vết nứt đầu
+    ctx.beginPath();
+    ctx.moveTo(-10, -radius * 0.6);
+    ctx.lineTo(-5, -radius * 0.5);
+    ctx.lineTo(-15, -radius * 0.4);
+    ctx.lineTo(-5, -radius * 0.3);
+    ctx.strokeStyle = "#4b2b60";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Sẹo mặt
+    ctx.beginPath();
+    ctx.moveTo(22, -8);
+    ctx.lineTo(18, 3);
+    ctx.lineTo(28, 6);
+    ctx.strokeStyle = "#8a477e";
+    ctx.stroke();
+
+    // Sẹo ngực
+    ctx.beginPath();
+    ctx.moveTo(-18, 28);
+    ctx.lineTo(-8, 38);
+    ctx.lineTo(-22, 48);
+    ctx.stroke();
+
+    // Giáp vai
+    ctx.fillStyle = "#2b2b2b";
+    ctx.beginPath();
+    ctx.moveTo(-55, -5);
+    ctx.quadraticCurveTo(-90, 10, -70, 35);
+    ctx.quadraticCurveTo(-40, 20, -35, 25);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(55, -5);
+    ctx.quadraticCurveTo(90, 10, 70, 35);
+    ctx.quadraticCurveTo(40, 20, 35, 25);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sừng vỡ
+    function horn(x, y, flip = 1) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(x + 15 * flip, y - 35, x + 25 * flip, y - 55, x + 10 * flip, y);
+        ctx.lineTo(x + 4 * flip, y);
+        ctx.closePath();
+        ctx.fillStyle = "#444";
+        ctx.fill();
+        ctx.strokeStyle = "#222";
+        ctx.stroke();
+    }
+    horn(-30, -radius * 0.6, -1);
+    horn(30, -radius * 0.6, 1);
+
+    // BIG + HP
+    ctx.font = `${radius * 0.3}px sans-serif`;
+    ctx.fillStyle = "violet";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "#bb99ff";
+    ctx.lineWidth = 2;
+    ctx.strokeText(`BIG ${hp}`, 0, -radius - 30);
+    ctx.fillText(`BIG ${hp}`, 0, -radius - 30);
+
+    ctx.restore();
+}
 // Vẽ toàn bộ zombie hoạt động kèm icon, HP, trạng thái, biểu cảm (tối ưu fillText)
 zombies.forEach(z => {
   if (!z.active) return;
+  // 🆕 Vẽ BigBoss giống Boss nhưng riêng block để dễ quản lý
+if (z.isBigBoss) {
+    drawBigBoss(ctx, z.x, z.y, z.radius, z.hp);
+    return;
+}
   ctx.save();
 
 // ✨ Glow cho Boss hoặc MiniBoss
@@ -4491,6 +4700,8 @@ loop();
 //🧼 11. Các đoạn khởi tạo UI sau canvas
 // Hàm bắt đầu game
 function startGame() {
+  spawnBigBoss(); // chỉ để test
+
   randomizeBackground();
   // Hiển thị tổng điểm
   document.getElementById("highScoreDisplay").innerText = `🏆 Kỷ lục: ${localStorage.getItem('highScore') || 0}`;
@@ -4503,9 +4714,9 @@ function startGame() {
   pendingWave = wave;        // 🌊 Wave sẽ hiển thị sau khi nâng cấp xong
 //Test
 // 🚀 Tăng nhanh để test wave 20+
- wave = 5;
+/* wave = 5;
   player.level = 1;
-  player.score = 3000; // Đảm bảo đủ điểm để không bị tụt cấp 
+  player.score = 3000; // Đảm bảo đủ điểm để không bị tụt cấp */
 //Test
 }
 
